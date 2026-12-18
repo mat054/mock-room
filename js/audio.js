@@ -10,10 +10,10 @@ export function beep() {
 
 export const openMic = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 
-// Grava do microfone a 32 kbps (uns 200 KB por resposta de 45 s): cabe mais no Supabase e a fala continua nítida. stop() devolve o áudio; pode ser chamado mais de uma vez.
+// Grava do microfone. stop() devolve o áudio; pode ser chamado mais de uma vez.
 export function record(stream) {
   const mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : {}), chunks = [];
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : {}), chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   const done = new Promise(res => { rec.onstop = () => res(new Blob(chunks, { type: (rec.mimeType || mime || 'audio/webm').split(';')[0] })); });
   rec.start(1000);
