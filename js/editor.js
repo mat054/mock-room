@@ -1,6 +1,6 @@
 import { html, useState, useEffect, useRef, Icon, SECTIONS, go, uid, useAsync, Wait, Player } from './ui.js';
 import { db } from './db.js';
-import { parseCloze, formatCloze, parseSentence, formatSentence } from './score.js';
+import { parseCloze, formatCloze, parseSentence, formatSentence, askSeconds } from './score.js';
 
 // O rascunho do editor guarda a resposta junto da pergunta; ao salvar, texto e gabarito se separam.
 const mk = {
@@ -22,7 +22,7 @@ const KINDS = {
 };
 const mod = (title, minutes, blocks) => ({ id: uid(), title, minutes, blocks });
 const blank = () => ({ title: 'Novo simulado', settings: { maxPlays: 1 }, sections: [
-  { type: 'reading', modules: [mod('Module 1', 15, [mk.cloze(), mk.mc()]), mod('Module 2', 15, [mk.cloze(), mk.mc()])] },
+  { type: 'reading', modules: [mod('Module 1', 12, [mk.cloze(), mk.mc()]), mod('Module 2', 12, [mk.cloze(), mk.mc()])] },
   { type: 'listening', modules: [mod('Module 1', 15, [mk.mc()]), mod('Module 2', 14, [mk.mc()])] },
   { type: 'writing', modules: [mod('Build a Sentence', 6, [mk.sentence()]), mod('Write an Email', 7, [mk.email()]), mod('Write for an Academic Discussion', 10, [mk.discussion()])] },
   { type: 'speaking', modules: [mod('Listen and Repeat', 3, [mk.speak('Listen and Repeat', 7, 10)]), mod('Take an Interview', 5, [mk.speak('Take an Interview', 4, 45)])] },
@@ -97,7 +97,7 @@ function Form({ id: first, init }) {
       <label class="field"><span>Quantas vezes cada áudio toca</span><select value=${D.settings.maxPlays} onChange=${e => edit(d => { d.settings.maxPlays = +e.target.value; })}><option value="1">1 vez, como na prova</option><option value="2">2 vezes</option><option value="3">3 vezes</option></select></label></div>
     <nav class="tabs">${D.sections.map(x => html`<button aria-current=${x.type === tab ? 'page' : null} onClick=${() => setTab(x.type)}>${SECTIONS[x.type].name}</button>`)}</nav>
     ${sec.modules.map((m, mi) => html`<section class="mod" key=${m.id}><div class="mod-head"><label class="field"><span>Parte</span><input value=${m.title} onInput=${e => edit(() => { m.title = e.target.value; })} /></label>
-        <label class="field short"><span>Minutos</span><input type="number" min="1" max="120" value=${m.minutes} onInput=${e => edit(() => { m.minutes = Math.max(1, +e.target.value || 1); })} /></label>
+        ${tab !== 'listening' && html`<label class="field short"><span>Minutos</span><input type="number" min="1" max="120" value=${m.minutes} onInput=${e => edit(() => { m.minutes = Math.max(1, +e.target.value || 1); })} /></label>`}
         ${sec.modules.length > 1 && html`<${Del} what="parte" onDo=${() => edit(() => { sec.modules.splice(mi, 1); })} />`}</div>
       ${m.blocks.map((b, i) => html`<div class="block edit" key=${b.id}><div class="block-head"><h3>${i + 1}. ${KINDS[tab][b.kind]}</h3><div class="row">
           <button class="icon-btn" disabled=${!i} aria-label="Mover para cima" onClick=${() => edit(() => { m.blocks.splice(i - 1, 0, m.blocks.splice(i, 1)[0]); })}><${Icon} n="up" /></button>
@@ -132,7 +132,8 @@ function BlockForm({ b, sec, c }) {
 
   if (b.kind === 'cloze') return html`<${In} label="Texto completo, com as letras que o aluno vai digitar entre colchetes" v=${b.raw} on=${set('raw')} rows="7" ph="Early civilizations developed sophis[ticated] social struc[tures]." />`;
   if (b.kind === 'mc') return html`<${In} label="Título" v=${b.title} on=${set('title')} ph=${sec === 'listening' ? 'Listen to a conversation' : 'Read an email'} />
-    ${sec === 'listening' ? html`<${AudioField} o=${b} c=${c} label="Áudio do exercício (conversa, anúncio ou aula)" />` : html`<${In} label="Texto (deixe uma linha em branco entre parágrafos)" v=${b.text} on=${set('text')} rows="7" />`}
+    ${sec === 'listening' ? html`<${AudioField} o=${b} c=${c} label="Áudio do exercício (conversa, anúncio ou aula)" />
+      <label class="field short"><span>Segundos por pergunta</span><input type="number" min="5" max="300" value=${askSeconds(b)} onChange=${e => c.edit(() => { b.seconds = Math.max(5, +e.target.value || 20); })} /></label>` : html`<${In} label="Texto (deixe uma linha em branco entre parágrafos)" v=${b.text} on=${set('text')} rows="7" />`}
     ${items(q => html`${sec === 'listening' && !b.audio && html`<${AudioField} o=${q} c=${c} label="Áudio da pergunta" />`}<${In} label="Pergunta" v=${q.q} on=${set('q', q)} rows="2" />
       <div class="opts" role="radiogroup" aria-label="Alternativas. Marque a correta.">${q.options.map((o, i) => html`<div class=${q.answer === i ? 'on' : ''}><label title="Marcar como certa"><input type="radio" name=${'k' + q.id} checked=${q.answer === i} onChange=${() => c.edit(() => { q.answer = i; })} /><b>${'ABCD'[i]}</b></label><input aria-label=${`Alternativa ${'ABCD'[i]}`} value=${o} onInput=${e => c.edit(() => { q.options[i] = e.target.value; })} /></div>`)}</div>
       <p class="muted">${q.answer == null ? 'Clique na letra da alternativa certa para definir o gabarito.' : html`Gabarito: ${'ABCD'[q.answer]}. <button class="link" onClick=${() => c.edit(() => { q.answer = null; })}>Tirar gabarito</button>`}</p>`, 'Pergunta', mkItem.mc)}`;

@@ -1,6 +1,6 @@
 // node js/score.test.mjs
 import assert from 'node:assert/strict';
-import { units, check, tally, diff, parseCloze, formatCloze, parseSentence, formatSentence } from './score.js';
+import { units, check, tally, diff, parseCloze, formatCloze, parseSentence, formatSentence, askSeconds } from './score.js';
 
 const raw = 'Th[ey] developed sophis[ticated] tools.';
 const c = parseCloze(raw);
@@ -26,6 +26,8 @@ assert.deepEqual(us.map(u => check(u, answers, key)), [true, false, true, null, 
 assert.equal(check(us[3], answers, key, { q2: true }), true, 'marcação do professor vale sem gabarito');
 assert.equal(check(us[2], answers, key, { q1: false }), false, 'marcação do professor vence o gabarito');
 assert.deepEqual(tally(section, answers, key, { scores: { e: 4 } }), { right: 3, graded: 4, total: 5, open: 1, openGraded: 1, openAvg: 4 });
+
+assert.deepEqual([{ title: 'Listen to a talk in an economics class' }, { title: 'Listen to a conversation' }, { title: 'Listen to a talk', seconds: 45 }].map(askSeconds), [30, 20, 45]);
 
 assert.deepEqual(diff('where I could meet him', 'where I could take him').filter(d => d[0] !== '='), [['-', 'meet'], ['+', 'take']]);
 assert.equal(diff('a b c', 'a c d').filter(d => d[0] !== '-').map(d => d[1]).join(''), 'a c d');

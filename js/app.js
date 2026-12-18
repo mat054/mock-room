@@ -69,7 +69,7 @@ function Home({ me }) {
       const mine = attempts.filter(a => a.test_id === t.id && a.section === sec.type), open = mine.find(a => a.status === 'in_progress'), done = mine.find(a => a.status === 'submitted');
       const mins = sec.modules.reduce((n, m) => n + m.minutes, 0), us = units(sec), fb = done && fbs.find(f => f.attempt_id === done.id && f.released), r = done && tally(sec, done.state.answers || {}, keys[t.id][sec.type] || {}, fb?.data);
       return html`<div class=${'sec ' + (open ? 'open' : done ? 'done' : '')}><div class="grow"><h3>${SECTIONS[sec.type].name}</h3><p class="muted">${open ? `Em andamento · ${us.filter(u => answered(u, open.state.answers || {})).length} de ${us.length} respondidas`
-          : done ? `Entregue em ${when(done.submitted_at)}${fb ? ' · corrigida pelo professor' : ''}` : `${mins} min · ${us.length} questões`}</p></div>
+          : done ? `Entregue em ${when(done.submitted_at)}${fb ? ' · corrigida pelo professor' : ''}` : `${sec.type === 'listening' ? '' : `${mins} min · `}${us.length} questões${sec.type === 'listening' ? ' · tempo por pergunta' : ''}`}</p></div>
         ${done && html`<a class="result" href=${'#/resultado/' + done.id}>${r.graded ? html`<b>${r.right}/${r.graded}</b>` : r.openAvg != null ? html`<b>${r.openAvg.toFixed(1)}/5</b>` : ''}<span>Ver resultado</span></a>`}
         ${open ? html`<button class="btn primary" onClick=${() => go('/prova/' + open.id)}>Continuar</button>` : html`<button class=${'btn' + (done ? '' : ' primary')} onClick=${() => start(t, sec)}>${done ? 'Refazer' : 'Começar'}</button>`}</div>`;
     })}</div></section>`)}<//>`;
