@@ -6,7 +6,7 @@ import { units, isOpen, check, tally, diff } from './score.js';
 export function Review({ id, teacher }) {
   const s = useAsync(async () => {
     const attempt = await db.attempt(id);
-    const [test, keys, fb, people] = await Promise.all([db.test(attempt.test_id), db.keys(attempt.test_id), db.feedback(id), teacher ? db.students() : []]);
+    const [test, keys, fb, people] = await Promise.all([db.test(attempt.test_id), db.keys(attempt.test_id), db.feedback(id), teacher ? db.people() : []]);
     return { attempt, test, answerKey: keys[attempt.section] || {}, fb, student: people.find(p => p.id === attempt.student_id) };
   }, [id]);
   return html`<${Wait} s=${s}>${d => html`<${Body} ...${d} teacher=${teacher} key=${id} />`}<//>`;
@@ -30,7 +30,7 @@ function Body({ attempt, test, answerKey, fb, student, teacher }) {
   const show = teacher || released, view = show ? data : EMPTY, us = units(section), t = tally(section, answers, answerKey, view);
   const ctx = { teacher, answers, key: answerKey, data: view, edit, test };
   return html`<div class="page review">
-    <button class="link" onClick=${() => go('/')}><${Icon} n="back" size=${18} /> ${teacher ? 'Correções' : 'Meus simulados'}</button>
+    <button class="link" onClick=${() => go(teacher ? '/correcoes' : '/')}><${Icon} n="back" size=${18} /> ${teacher ? 'Correções' : 'Meus simulados'}</button>
     <header class="review-head">
       <div><h1>${SECTIONS[section.type].name}</h1><p class="muted">${test.title}${student ? ` · ${student.name}` : ''} · entregue em ${when(attempt.submitted_at)}</p></div>
       <div class="marks">

@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, Icon, SECTIONS, go, when, useAsync, Wait } from './ui.js';
+import { html, render, useState, useEffect, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { tally, units, answered } from './score.js';
 import { Exam, freshState } from './exam.js';
@@ -15,12 +15,12 @@ function App() {
   if (fail) return html`<main class="gate"><div class="notice bad"><p>Não consegui falar com o servidor. Se o site ficou mais de uma semana parado, o projeto no Supabase pode estar pausado.</p><button class="btn" onClick=${load}>Tentar de novo</button></div></main>`;
   if (me === undefined) return null;
   if (!me) return r[0] === 'convite' ? html`<${Join} code=${r[1]} onIn=${() => { go('/'); load(); }} />` : html`<${Login} onIn=${load} />`;
-  if (r[0] === 'prova' && me.role === 'student') return html`<${Exam} id=${r[1]} key=${r[1]} />`;
+  if (r[0] === 'prova' && me.role !== 'teacher') return html`<${Exam} id=${r[1]} key=${r[1]} />`;
   const out = async () => { await db.signOut(); go('/'); setMe(null); };
-  const T = me.role === 'teacher';
+  const T = me.role !== 'student';
   return html`<header class="top"><a class="brand" href="#/"><${Mark} /> Mock Room</a><div class="row"><span class="muted">${me.name}</span><button class="link" onClick=${out}>Sair</button></div></header>
-    <main>${T && r[0] === 'corrigir' ? html`<${Review} id=${r[1]} teacher=${true} key=${r[1]} />` : T && r[0] === 'simulado' ? html`<${Editor} id=${r[1]} key="editor" />` : T ? html`<${Teacher} tab=${r[0]} key=${r[0]} />`
-      : r[0] === 'resultado' ? html`<${Review} id=${r[1]} key=${r[1]} />` : html`<${Home} me=${me} />`}</main>`;
+    <main>${T && r[0] === 'corrigir' ? html`<${Review} id=${r[1]} teacher=${true} key=${r[1]} />` : T && r[0] === 'simulado' ? html`<${Editor} id=${r[1]} key="editor" />` 
+      : r[0] === 'resultado' ? html`<${Review} id=${r[1]} key=${r[1]} />` : T ? html`<${Teacher} me=${me} Home=${Home} tab=${r[0]} key=${r[0]} />` : html`<div class="page"><${Home} me=${me} /></div>`}</main>`;
 }
 const Mark = () => html`<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--teal)" /><path d="M9 13v6M14 9v14M19 12v8M24 14v4" stroke="#fff" stroke-width="2.6" stroke-linecap="round" /></svg>`;
 
@@ -52,7 +52,7 @@ function Join({ code, onIn }) {
     }
   };
   return html`<main class="gate"><${Mark} /><${Wait} s=${s}>${inv => !inv ? html`<h1>Este convite não vale mais</h1><p>Ele já foi usado ou foi cancelado. Se você já criou a conta, entre com seu e-mail.</p><a class="btn primary" href="#/">Ir para a entrada</a>`
-    : html`<h1>Olá, ${inv.name}</h1><p class="lead">Crie seu acesso de ${inv.role === 'teacher' ? 'professor' : 'aluno'}.</p><form onSubmit=${send}>
+    : html`<h1>Olá, ${inv.name}</h1><p class="lead">Crie seu acesso de ${ROLES[inv.role].toLowerCase()}.</p><form onSubmit=${send}>
       <label class="field"><span>E-mail</span><input name="email" type="email" autocomplete="email" required /></label><label class="field"><span>Crie uma senha (8 caracteres ou mais)</span><input name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
       ${err && html`<p class="notice bad" role="alert">${err}</p>`}<button class="btn primary big" disabled=${busy}>Criar acesso</button></form>`}<//></main>`;
 }
@@ -64,7 +64,7 @@ function Home({ me }) {
     return { tests, attempts: attempts.filter(a => a.student_id === me.id), fbs, keys };
   }, []);
   const [err, setErr] = useState(''), start = async (t, sec) => { try { go('/prova/' + await db.start(t.id, sec.type, freshState())); } catch (e) { console.error(e); setErr('Não consegui abrir a seção. Confira a internet e tente de novo.'); } };
-  return html`<div class="page"><h1>Meus simulados</h1>${err && html`<p class="notice bad" role="alert">${err}</p>`}<${Wait} s=${s}>${({ tests, attempts, fbs, keys }) => !tests.length ? html`<p class="empty">Nenhum simulado liberado ainda. Quando o professor liberar um, ele aparece aqui.</p>`
+  return html`<h1>Meus simulados</h1>${err && html`<p class="notice bad" role="alert">${err}</p>`}<${Wait} s=${s}>${({ tests, attempts, fbs, keys }) => !tests.length ? html`<p class="empty">Nenhum simulado liberado ainda. Quando o professor liberar um, ele aparece aqui.</p>`
     : tests.map(t => html`<section class="test"><h2>${t.title}</h2><div class="sections">${t.content.sections.map(sec => {
       const mine = attempts.filter(a => a.test_id === t.id && a.section === sec.type), open = mine.find(a => a.status === 'in_progress'), done = mine.find(a => a.status === 'submitted');
       const mins = sec.modules.reduce((n, m) => n + m.minutes, 0), us = units(sec), fb = done && fbs.find(f => f.attempt_id === done.id && f.released), r = done && tally(sec, done.state.answers || {}, keys[t.id][sec.type] || {}, fb?.data);
@@ -72,7 +72,7 @@ function Home({ me }) {
           : done ? `Entregue em ${when(done.submitted_at)}${fb ? ' · corrigida pelo professor' : ''}` : `${mins} min · ${us.length} questões`}</p></div>
         ${done && html`<a class="result" href=${'#/resultado/' + done.id}>${r.graded ? html`<b>${r.right}/${r.graded}</b>` : r.openAvg != null ? html`<b>${r.openAvg.toFixed(1)}/5</b>` : ''}<span>Ver resultado</span></a>`}
         ${open ? html`<button class="btn primary" onClick=${() => go('/prova/' + open.id)}>Continuar</button>` : html`<button class=${'btn' + (done ? '' : ' primary')} onClick=${() => start(t, sec)}>${done ? 'Refazer' : 'Começar'}</button>`}</div>`;
-    })}</div></section>`)}<//></div>`;
+    })}</div></section>`)}<//>`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

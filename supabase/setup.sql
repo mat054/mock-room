@@ -1,17 +1,17 @@
 -- Cole este arquivo inteiro no SQL Editor do Supabase e clique em "Run".
--- Pode rodar de novo sem perder dados. No fim ele mostra o código de convite do professor.
+-- Pode rodar de novo sem perder dados. No fim ele mostra os convites de administrador e professor ainda não usados.
 
 -- ───────────── Tabelas ─────────────
 create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   name text not null,
-  role text not null check (role in ('teacher', 'student')),
+  role text not null,
   created_at timestamptz not null default now()
 );
 create table if not exists public.invites (
   code text primary key,
   name text not null,
-  role text not null default 'student' check (role in ('teacher', 'student')),
+  role text not null default 'student',
   used_by uuid,
   created_at timestamptz not null default now()
 );
@@ -52,10 +52,21 @@ create table if not exists public.feedback (
   updated_at timestamptz not null default now()
 );
 
+-- admin: tudo, inclusive gerenciar pessoas. teacher: simulados, correções e convites de aluno. student: faz as provas.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'teacher', 'student'));
+alter table public.invites drop constraint if exists invites_role_check;
+alter table public.invites add constraint invites_role_check check (role in ('admin', 'teacher', 'student'));
+
 -- ───────────── Funções usadas nas regras ─────────────
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as
+$$ select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') $$;
+
+-- Professor ou administrador.
 create or replace function public.is_teacher() returns boolean
 language sql stable security definer set search_path = '' as
-$$ select exists (select 1 from public.profiles where id = auth.uid() and role = 'teacher') $$;
+$$ select exists (select 1 from public.profiles where id = auth.uid() and role in ('teacher', 'admin')) $$;
 
 create or replace function public.is_assigned(t text) returns boolean
 language sql stable security definer set search_path = '' as
@@ -90,9 +101,23 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Só o administrador muda papéis e remove contas. Nunca a própria, para sempre sobrar um administrador.
+create or replace function public.set_role(person uuid, new_role text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() or person = auth.uid() then raise exception 'not allowed'; end if;
+  update public.profiles set role = new_role where id = person;
+end $$;
+create or replace function public.remove_person(person uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() or person = auth.uid() then raise exception 'not allowed'; end if;
+  delete from auth.users where id = person;
+end $$;
+
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
-revoke execute on function public.is_teacher(), public.is_assigned(text), public.has_submitted(uuid, text), public.owns_open_attempt(text) from public, anon;
-grant execute on function public.is_teacher(), public.is_assigned(text), public.has_submitted(uuid, text), public.owns_open_attempt(text) to authenticated;
+revoke execute on function public.is_admin(), public.set_role(uuid, text), public.remove_person(uuid), public.is_teacher(), public.is_assigned(text), public.has_submitted(uuid, text), public.owns_open_attempt(text) from public, anon;
+grant execute on function public.is_admin(), public.set_role(uuid, text), public.remove_person(uuid), public.is_teacher(), public.is_assigned(text), public.has_submitted(uuid, text), public.owns_open_attempt(text) to authenticated;
 grant execute on function public.check_invite(text) to anon, authenticated;
 
 -- ───────────── Permissões ─────────────
@@ -115,8 +140,11 @@ do $$ declare p record; begin
   loop execute format('drop policy %I on %I.%I', p.policyname, p.schemaname, p.tablename); end loop;
 end $$;
 
--- Professor: acesso total (menos mudar papéis de usuário).
-create policy "professor" on public.invites     for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+-- Administrador convida qualquer um; professor convida só alunos.
+create policy "admin" on public.invites for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "professor" on public.invites for all to authenticated
+  using (role = 'student' and public.is_teacher()) with check (role = 'student' and public.is_teacher());
+-- Professor e administrador: acesso total a simulados e correções.
 create policy "professor" on public.tests       for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
 create policy "professor" on public.answer_keys for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
 create policy "professor" on public.assignments for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
@@ -151,9 +179,9 @@ create policy "mock: aluno grava" on storage.objects for insert to authenticated
 create policy "mock: aluno ouve gravação" on storage.objects for select to authenticated
   using (bucket_id = 'recordings' and (storage.foldername(name))[1] = auth.uid()::text);
 
--- ───────────── Convite do primeiro professor ─────────────
+-- ───────────── Convite do primeiro administrador ─────────────
 insert into public.invites (code, name, role)
-select replace(gen_random_uuid()::text, '-', ''), 'Professor', 'teacher'
-where not exists (select 1 from public.invites where role = 'teacher');
+select replace(gen_random_uuid()::text, '-', ''), 'Administrador', 'admin'
+where not exists (select 1 from public.invites where role = 'admin');
 
-select code as "código de convite do professor", used_by is not null as "já usado" from public.invites where role = 'teacher';
+select role as "papel", code as "código de convite" from public.invites where role <> 'student' and used_by is null order by role;

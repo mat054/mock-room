@@ -39,9 +39,18 @@ export function cloud({ url, key }) {
       await ok(T('tests').delete().eq('id', id));
     },
 
-    students: () => ok(T('profiles').select('id,name').eq('role', 'student').order('name')),
-    invites: () => ok(T('invites').select('code,name').is('used_by', null).eq('role', 'student').order('created_at')),
-    async invite(name) { const code = crypto.randomUUID().replace(/-/g, '').slice(0, 20); await ok(T('invites').insert({ code, name })); return code; },
+    people: () => ok(T('profiles').select('id,name,role').order('name')),
+    setRole: (person, new_role) => ok(sb.rpc('set_role', { person, new_role })),
+    async removePerson(person) {
+      const R = sb.storage.from('recordings');
+      for (const dir of await ok(R.list(person, { limit: 1000 }))) {
+        const files = await ok(R.list(`${person}/${dir.name}`, { limit: 1000 }));
+        if (files.length) await ok(R.remove(files.map(f => `${person}/${dir.name}/${f.name}`)));
+      }
+      await ok(sb.rpc('remove_person', { person }));
+    },
+    invites: () => ok(T('invites').select('code,name,role').is('used_by', null).order('created_at')),
+    async invite(name, role) { const code = crypto.randomUUID().replace(/-/g, '').slice(0, 20); await ok(T('invites').insert({ code, name, role })); return code; },
     removeInvite: code => ok(T('invites').delete().eq('code', code)),
     assignments: () => ok(T('assignments').select('test_id,student_id')),
     assign: (test_id, student_id, on) => ok(on ? T('assignments').upsert({ test_id, student_id }) : T('assignments').delete().eq('test_id', test_id).eq('student_id', student_id)),

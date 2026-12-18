@@ -38,6 +38,7 @@ export function useAsync(fn, deps) {
   useEffect(() => { set({ loading: true }); load(); }, deps);
   return { ...s, reload: load };
 }
+export const ROLES = { student: 'Aluno', teacher: 'Professor', admin: 'Administrador' };
 export const Wait = ({ s, children }) => s.loading ? html`<p class="muted pad" role="status">Carregando…</p>`
   : s.error ? html`<div class="notice bad"><p>Não consegui carregar. ${s.error.message || ''}</p><button class="btn" onClick=${s.reload}>Tentar de novo</button></div>`
   : children(s.data);

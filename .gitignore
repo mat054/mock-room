@@ -1,3 +1,4 @@
 # Simulados, áudios e gabaritos ficam só no Supabase (atrás do login), nunca no repositório público.
 conteudo/
 .DS_Store
+.claude/

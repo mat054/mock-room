@@ -15,13 +15,13 @@ Abra http://localhost:4173. Com o `config.js` vazio, tudo fica salvo no navegado
 ## Colocar no ar
 
 1. **Supabase**: crie uma conta e um projeto gratuito em https://supabase.com.
-2. **Banco**: em *SQL Editor*, cole `supabase/setup.sql` inteiro e clique em *Run*. Copie o código de convite do professor que aparece no resultado.
+2. **Banco**: em *SQL Editor*, cole `supabase/setup.sql` inteiro e clique em *Run*. Copie o código de convite do administrador que aparece no resultado.
 3. **Login**: em *Authentication → Sign In / Providers → Email*, desligue *Confirm email*. Quem controla a entrada são os convites.
 4. **Chaves**: em *Project Settings → API Keys*, copie a URL do projeto e a *publishable key* para o `config.js`. Nunca use a *secret key*.
 5. **GitHub**: envie esta pasta para um repositório público e ligue *Settings → Pages → Deploy from a branch → main*.
-6. **Professor**: abra `https://SEU-USUARIO.github.io/REPOSITORIO/#/convite/CODIGO` e crie o acesso.
-7. **Simulados**: como professor, use *Simulados → Importar pasta* com `conteudo/practice-test-1` e depois `conteudo/practice-test-2`.
-8. **Alunos**: em *Alunos*, crie o link de convite de cada um. Em *Simulados*, marque quem pode fazer o quê.
+6. **Administrador**: abra `https://SEU-USUARIO.github.io/REPOSITORIO/#/convite/CODIGO` e crie o acesso. Ele faz tudo: corrige, edita simulados, faz provas e gerencia pessoas.
+7. **Simulados**: como administrador ou professor, use *Simulados → Importar pasta* com `conteudo/practice-test-1` e depois `conteudo/practice-test-2`.
+8. **Pessoas**: em *Pessoas*, crie o link de convite de professores e alunos. O professor convida só alunos. Em *Simulados*, marque quem pode fazer o quê.
 
 ## Bom saber
 

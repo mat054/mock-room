@@ -51,7 +51,7 @@ export function local() {
     },
     async removeTest(id) { await edit('tests', t => { t.splice(t.findIndex(x => x.id === id), 1); }); await edit('gone', g => { g.push(id); }); },
 
-    async students() { return [PEOPLE.student]; },
+    async people() { return Object.values(PEOPLE); },
     async invites() { return []; },
     assignments: () => table('assign'),
     assign: (test_id, student_id, on) => edit('assign', a => {
