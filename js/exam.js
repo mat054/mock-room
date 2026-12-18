@@ -310,7 +310,7 @@ export function Cloze({ block, value, onChange, first }) {
     else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); focus(at(i + 1, 0)); }
   };
   return html`<p class="cloze" ref=${root}>${parts.map(p => {
-    const m = p.match(/^(.*)\{(\d+)\}$/); if (!m) return p;
+    const m = p.match(/^(.*)\{(\d+)\}$/); if (!m) return p.split(/(^\s+|\s+$)/).map(t => t && !t.trim() ? html`<span class="gap">${t}</span>` : t);   // espaço maior só ao lado das lacunas
     const i = ++w;
     return html`<span class=${'blank' + (val[i].every(Boolean) ? ' full' : '')} role="group" aria-label=${`Word ${first + i}, starts with ${m[1]}`}>${m[1]}${val[i].map((c, j) => html`<input value=${c}
       aria-label=${`letter ${j + 1} of ${sizes[i]}`} autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text"
