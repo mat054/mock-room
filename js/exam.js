@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef, useMemo, Icon, Rich, SECTIONS, go, mmss, words, useAsync, Wait } from './ui.js';
+import { html, useState, useEffect, useRef, useMemo, Icon, Rich, SECTIONS, go, guard, mmss, words, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { units, answered } from './score.js';
 import { beep, openMic, record, meter } from './audio.js';
@@ -34,7 +34,7 @@ function makeSaver(id, onStatus) {
       try { localStorage.setItem(ls, JSON.stringify(latest)); } catch { }
       clearTimeout(timer); timer = setTimeout(() => { running ||= loop(); }, 500);
     },
-    flush() { clearTimeout(timer); if (latest) running ||= loop(); },
+    flush() { clearTimeout(timer); if (latest) running ||= loop(); return running; },
     async end(state) { clearTimeout(timer); latest = null; await running; await db.submit(id, { ...structuredClone(state), at: Date.now() }); localStorage.removeItem(ls); },
   };
 }
@@ -53,7 +53,7 @@ function Runner({ attempt, test }) {
   const section = test.content.sections.find(x => x.type === attempt.section);
   const S = useRef(null), [, bump] = useState(0), [net, setNet] = useState('saved'), [err, setErr] = useState(null);
   const saver = useMemo(() => makeSaver(attempt.id, setNet), []);
-  const mic = useRef(null), rec = useRef(null), uploads = useRef(new Map()), ending = useRef(false);
+  const mic = useRef(null), rec = useRef(null), uploads = useRef(new Map()), ending = useRef(false), gone = useRef(false), [asking, setAsking] = useState(false);
   const [touched, setTouched] = useState(false);          // o navegador só toca som depois de um clique
 
   if (!S.current) {
@@ -70,11 +70,11 @@ function Runner({ attempt, test }) {
   const last = st.p >= pages.length - 1, isLastModule = st.m >= section.modules.length - 1;
 
   const start = () => { setTouched(true); set(s => { s.phase = 'run'; s.p = 0; s.endsAt = Date.now() + mod.minutes * 60000; }); scrollTo(0, 0); };
-  const move = d => { set(s => { s.p = Math.max(0, Math.min(pages.length - 1, s.p + d)); }); scrollTo(0, 0); };
+  const move = d => { if (!gone.current) set(s => { s.p = Math.max(0, Math.min(pages.length - 1, s.p + d)); }); scrollTo(0, 0); };
 
   async function finish() {
-    if (ending.current) return;
-    ending.current = true; setErr(null);
+    if (ending.current || gone.current) return;
+    ending.current = true; setErr(null); setAsking(false);
     const r = rec.current;
     if (!isLastModule) {
       set(s => { s.m++; s.p = 0; s.phase = 'intro'; s.endsAt = null; });
@@ -88,21 +88,40 @@ function Runner({ attempt, test }) {
       go('/resultado/' + attempt.id);
     } catch (e) { console.error(e); setErr(e); } finally { ending.current = false; }
   }
+  // Sair no meio descarta o módulo: ele recomeça do zero. Os módulos já terminados continuam valendo.
+  const inModule = id => mod.blocks.some(b => b.id === id || b.items?.some(i => i.id === id));
+  async function leave() {
+    gone.current = true;
+    const audios = mod.blocks.flatMap(b => [b.audio, ...(b.items || []).map(i => i.audio)]);
+    set(s => {
+      for (const k of Object.keys(s.answers)) if (inModule(k)) delete s.answers[k];
+      for (const a of audios) delete s.plays[a];
+      s.phase = 'intro'; s.p = 0; s.endsAt = null;
+    });
+    await Promise.race([saver.flush(), new Promise(r => setTimeout(r, 3000))]);
+    go('/');
+  }
   const finishRef = useRef(); finishRef.current = finish;
 
   useEffect(() => {
     const t = setInterval(() => { if (S.current.phase === 'run' && Date.now() >= S.current.endsAt) finishRef.current(); }, 250);
     const hide = () => saver.flush();
-    const leave = e => { if ([...uploads.current.values()].some(u => !u.ok)) e.preventDefault(); };
-    document.addEventListener('visibilitychange', hide); addEventListener('beforeunload', leave);
-    return () => { clearInterval(t); saver.flush(); document.removeEventListener('visibilitychange', hide); removeEventListener('beforeunload', leave); mic.current?.getTracks().forEach(t => t.stop()); };
+    const warn = e => { if ([...uploads.current.values()].some(u => !u.ok)) e.preventDefault(); };
+    guard.leave = () => {
+      if (S.current.phase !== 'run' || gone.current || location.hash.endsWith(attempt.id)) return false;
+      go('/prova/' + attempt.id); setAsking(true); return true;
+    };
+    document.addEventListener('visibilitychange', hide); addEventListener('beforeunload', warn);
+    return () => { guard.leave = null; clearInterval(t); saver.flush(); document.removeEventListener('visibilitychange', hide); removeEventListener('beforeunload', warn); mic.current?.getTracks().forEach(t => t.stop()); };
   }, []);
 
   // Envia a gravação em segundo plano; se falhar, tenta de novo na entrega.
   const upload = (item, blob) => {
+    const dropped = () => gone.current && inModule(item);
+    if (dropped()) return;
     const u = { ok: false, run: null, go() {
       if (u.ok) return; return u.run ||= db.putRecording(attempt, item, blob)
-        .then(path => { u.ok = true; answer(item, { path }); }).finally(() => { u.run = null; });
+        .then(path => { u.ok = true; if (!dropped()) answer(item, { path }); }).finally(() => { u.run = null; });
     } };
     uploads.current.set(item, u); u.go().catch(e => console.error(e));
   };
@@ -113,9 +132,10 @@ function Runner({ attempt, test }) {
     <header class="exam-bar">
       <div class="exam-id"><strong>${SECTIONS[section.type].name}</strong><span>${section.modules.length > 1 ? mod.title : test.title}</span></div>
       ${st.phase === 'run' ? html`<${Clock} endsAt=${st.endsAt} total=${mod.minutes * 60} />` : html`<span class="clock idle">${mod.minutes}:00</span>`}
-      <div class="exam-end">${net === 'offline' ? html`<span class="net" role="status">Offline. Answers kept on this device.</span>`
-        : st.phase === 'run' ? null : html`<button class="link light" onClick=${() => go('/')}>Exit</button>`}</div>
+      <div class="exam-end">${net === 'offline' ? html`<span class="net" role="status">Offline. Answers kept on this device.</span>` : null}
+        ${st.phase !== 'sending' && html`<button class="link light" onClick=${() => st.phase === 'run' ? setAsking(true) : go('/')}>Exit</button>`}</div>
     </header>
+    ${asking && st.phase === 'run' && html`<${Leave} onStay=${() => setAsking(false)} onLeave=${leave} />`}
     <main class="exam-main">${body}</main>
     ${foot && html`<footer class="exam-foot">${foot}</footer>`}
   </div>`;
@@ -148,6 +168,15 @@ function Runner({ attempt, test }) {
         : html`<button class="btn primary" onClick=${next}>Next</button>`}
     </div>`;
   return shell(html`<${Page} page=${page} test=${test} st=${st} set=${set} answer=${answer} us=${us} onNext=${next} max=${test.content.settings?.maxPlays || 1} />`, foot, section.type);
+}
+
+function Leave({ onStay, onLeave }) {
+  const d = useRef(), [busy, setBusy] = useState(false);
+  useEffect(() => { d.current.showModal(); }, []);
+  return html`<dialog ref=${d} class="leave" aria-labelledby="leave-t" onClose=${onStay}><h2 id="leave-t">Leave this module?</h2>
+    <p>If you leave now, nothing you have done in this module will be saved. You will have to start it again from the beginning.</p>
+    <div class="row"><button class="btn primary" autofocus disabled=${busy} onClick=${() => d.current.close()}>Keep working</button>
+      <button class="btn danger" disabled=${busy} onClick=${() => { setBusy(true); onLeave(); }}>Leave without saving</button></div></dialog>`;
 }
 
 function Clock({ endsAt, total }) {

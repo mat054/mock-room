@@ -8,6 +8,7 @@ export const SECTIONS = {
   speaking: { name: 'Speaking', pt: 'Fala' },
 };
 export const go = path => { location.hash = '#' + path; };
+export const guard = { leave: null };   // a prova usa para segurar a seta de voltar do navegador
 export const uid = () => crypto.randomUUID().slice(0, 8);
 export const words = s => (s || '').trim().split(/\s+/).filter(Boolean).length;
 export const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

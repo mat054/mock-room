@@ -26,6 +26,7 @@ Abra http://localhost:4173. Com o `config.js` vazio, tudo fica salvo no navegado
 ## Bom saber
 
 - No plano gratuito, o Supabase pausa projetos parados por cerca de uma semana. Para voltar, clique em *Restore* no painel. Os dados continuam lá.
+- Sair no meio de um módulo (botão *Exit* ou seta de voltar) descarta o que foi feito nele. Fechar a aba ou perder a internet não: as respostas ficam, mas o cronômetro continua correndo.
 - Senha esquecida: troque em *Authentication → Users*, no painel do Supabase.
 - O cronômetro roda no navegador do aluno. Serve para treino, não é à prova de trapaça.
 

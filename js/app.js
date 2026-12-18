@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
+import { html, render, useState, useEffect, Icon, SECTIONS, ROLES, go, guard, when, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { tally, units, answered } from './score.js';
 import { Exam, freshState } from './exam.js';
@@ -11,7 +11,7 @@ const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean
 function App() {
   const [r, setR] = useState(route), [me, setMe] = useState(undefined), [fail, setFail] = useState(null);
   const load = () => { setFail(null); db.me().then(setMe, setFail); };
-  useEffect(() => { const f = () => { setR(route()); scrollTo(0, 0); }; addEventListener('hashchange', f); load(); return () => removeEventListener('hashchange', f); }, []);
+  useEffect(() => { const f = () => { if (guard.leave?.()) return; setR(route()); scrollTo(0, 0); }; addEventListener('hashchange', f); load(); return () => removeEventListener('hashchange', f); }, []);
   if (fail) return html`<main class="gate"><div class="notice bad"><p>Não consegui falar com o servidor. Se o site ficou mais de uma semana parado, o projeto no Supabase pode estar pausado.</p><button class="btn" onClick=${load}>Tentar de novo</button></div></main>`;
   if (me === undefined) return null;
   if (!me) return r[0] === 'convite' ? html`<${Join} code=${r[1]} onIn=${() => { go('/'); load(); }} />` : html`<${Login} onIn=${load} />`;
