@@ -107,8 +107,37 @@ details summary { cursor: pointer; color: var(--teal); font-weight: 600; } .pass
 @media (max-width: 800px) {
   .split { grid-template-columns: minmax(0, 1fr); } .split .passage { max-height: 42dvh; border-right: 0; border-bottom: 1px solid var(--line); padding-block: 1.25rem; } .split > .question, .split > .compose { max-height: none; padding-block: 1.25rem; } .split:has(.compose) .passage { max-height: none; }
 }
+/* ── Celular ── */
 @media (max-width: 560px) {
-  .tabs { gap: 0; justify-content: space-between; } .tabs > * { font-size: .9375rem; }
-  h1 { font-size: 1.5rem; } .hide-s { display: none; } .cloze { font-size: 1.125rem; } .exam-bar { gap: .5rem; } .clock { font-size: 1.375rem; min-width: 5rem; padding-inline: .3rem; } .row-link { gap: .75rem; padding-inline: 1rem; } .item > :not(.item-q) { margin-left: 0; } .slot { min-width: 4.2rem; } .compose textarea { min-height: 14rem; } .net { font-size: .75rem; }
+  body { font-size: 1rem; } h1 { font-size: 1.375rem; } h2 { font-size: 1.125rem; } h3 { font-size: 1rem; } .muted { font-size: .875rem; } .lead { font-size: 1rem; } .hide-s { display: none; }
+  .btn { min-height: 40px; padding: .3rem .9rem; font-size: .9375rem; } .btn.small { min-height: 36px; padding: .2rem .65rem; font-size: .875rem; } .btn.big { min-height: 44px; padding: .4rem 1.5rem; font-size: 1rem; }
+  .field { gap: .2rem; } .field > span { font-size: .875rem; } .field input, .field select, select.role { min-height: 40px; padding: .35rem .65rem; }
+  .notice { padding: .7rem .9rem; font-size: .9375rem; }
+
+  .top { padding-block: .5rem; } .brand { font-size: 1rem; gap: .5rem; } .page { padding: 1.1rem 1rem 3rem; gap: 1rem; }
+  .tabs { gap: .6rem; justify-content: space-between; } .tabs > * { font-size: .9375rem; padding-top: .3rem; }
+  .head-row > .row { width: 100%; } .head-row > .row > .btn { flex: 1; padding-inline: .5rem; white-space: nowrap; }
+
+  .test { gap: .5rem; } .sec { flex-wrap: nowrap; gap: .75rem; padding: .7rem .9rem; } .sec .grow { flex-basis: 0; } .sec .btn { min-width: 6rem; flex: none; } .result { font-size: .875rem; white-space: nowrap; } .result b { font-size: 1.0625rem; }
+  .list > li:not(:has(.row-link)) { padding: .75rem .9rem; } .row-link { gap: .6rem; padding: .7rem .9rem; } .tag { font-size: .8125rem; padding-inline: .5rem; } .test-row { gap: .6rem; } .test-row > .row { width: 100%; gap: .5rem; } .test-row > .row > .btn { flex: 1; padding-inline: .4rem; } .test-row > .row > select.role { flex: 2; min-width: 0; } .test-row > .row > span { flex: 1 0 100%; font-size: .9375rem; }
+  .invite { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .invite .field:has(+ .field) { grid-column: 1 / -1; } .pick { min-height: 34px; padding-inline: .6rem; font-size: .9375rem; }
+
+  .exam { grid-template-columns: minmax(0, 1fr); } .exam-bar { gap: .5rem; min-height: 52px; padding-block: .25rem; } .exam-id span { font-size: .8125rem; } .clock { font-size: 1.25rem; min-width: 4.5rem; padding-inline: .3rem; } .exam-end .link { min-height: 40px; } .net { font-size: .75rem; }
+  .exam-main { font-size: 1rem; } .split { align-content: start; } .split .passage { max-height: 45dvh; padding-block: 1rem; } .split > .question, .split > .compose { padding-block: 1rem; } .passage { gap: .75rem; line-height: 1.6; } .question, .compose { gap: .9rem; } .solo, .sheet { padding-block: 1.25rem; gap: .9rem; } .q-title { font-size: 1.1875rem; }
+  .options { gap: .45rem; } .options label { gap: .7rem; padding: .55rem .8rem; } .once { gap: .5rem .75rem; padding: .7rem .9rem; font-size: .9375rem; } .once .track { flex-basis: 5rem; }
+  .cloze { font-size: 1.0625rem; line-height: 2.1; } .compose textarea { min-height: 14rem; padding: .75rem; }
+  .center-card { padding-block: 1.5rem; gap: .9rem; } .speak-stage { padding-block: 1.25rem; gap: .8rem; min-height: 24rem; } .orb { width: 104px; height: 104px; margin-top: .25rem; } .stage-label { font-size: 1.25rem; }
+  .sentence { gap: 1.1rem; margin-top: 0; } .talk { grid-template-columns: 30px 1fr; gap: .65rem; } .who:not(fieldset) { width: 30px; height: 30px; font-size: .875rem; } .talk p { padding-top: .1rem; } .line { gap: .45rem .4rem; } .slot { min-width: 3.9rem; height: 40px; } .bank { gap: .45rem; padding: .7rem; min-height: 64px; } .chip { height: 40px; padding-inline: .75rem; }
+
+  /* rodapé da prova em uma linha: Back | questões, que rolam para o lado | Next */
+  .exam-foot { flex-wrap: nowrap; gap: .6rem; padding: .5rem .75rem; } .exam-foot .foot-nav .btn { min-width: 4.25rem; flex: none; }
+  .exam-foot:has(.strip) .foot-nav { display: contents; } .exam-foot .strip { order: 1; flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: .25rem; } .strip::-webkit-scrollbar { display: none; } .strip button { flex: none; } .exam-foot .foot-nav .btn.primary { order: 2; }
+  .exam-foot:has(.ask) :is(.strip, .btn:has(+ .ask), .foot-nav:not(:has(.ask))), .exam-foot:has(.ask) > .muted { display: none; } .exam-foot:has(.ask) .foot-nav { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .foot-nav .ask { grid-column: 1 / -1; text-align: center; font-size: .9375rem; }
+  .leave { padding: 1.1rem; } .leave p { margin: .4rem 0 1rem; } .leave .row { gap: .5rem; } .leave .btn { flex: auto; padding-inline: .5rem; white-space: nowrap; }
+
+  .marks b { font-size: 1.75rem; } .mod { gap: .7rem; margin-top: .25rem; } .block { padding: .9rem; gap: .7rem; } .item { gap: .5rem; padding-top: .75rem; } .item > :not(.item-q) { margin-left: 0; } .item-q { grid-template-columns: 1.5rem 1fr auto; } .item-q .row { gap: .4rem; } .stamp { width: 24px; height: 24px; }
+  .answers li { flex-wrap: nowrap; padding: .3rem .6rem; } .answers li > span { flex: 1; } .judge { gap: .3rem; } .judge button { padding-inline: .6rem; font-size: .875rem; } .judge.score { flex-wrap: nowrap; } .judge.score button { flex: 0 1 38px; min-width: 0; padding-inline: 0; }
+  .release { flex-wrap: nowrap; padding: .55rem .9rem; font-size: .875rem; line-height: 1.3; } .release .btn { flex: 0 1 auto; padding-inline: .6rem; font-size: .875rem; } .release > span { flex: 1 1 0; min-width: 5.5rem; }
+  .mod-head { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto; gap: .5rem; } .field.short { width: auto; } .block-head .icon-btn { width: 34px; height: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

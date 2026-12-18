@@ -188,7 +188,9 @@ function Clock({ endsAt, total }) {
 }
 
 function Strip({ pages, st, us, go }) {
-  return html`<nav class="strip" aria-label="Questions">${pages.map((p, i) => {
+  const nav = useRef();                                   // no celular a faixa rola para o lado: deixa a questão atual no meio
+  useEffect(() => { const n = nav.current, b = n.querySelector('.on'); if (b) n.scrollLeft = b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }, [st.p, st.m]);
+  return html`<nav ref=${nav} class="strip" aria-label="Questions">${pages.map((p, i) => {
     const mine = us.filter(u => p.item ? u.id === p.item.id : u.block === p.block), done = mine.length && mine.every(u => answered(u, st.answers));
     const label = mine.length > 1 ? `${mine[0].n}–${mine.at(-1).n}` : mine[0]?.n;
     return html`<button class=${(i === st.p ? 'on ' : '') + (done ? 'done' : '')} aria-current=${i === st.p ? 'step' : null} aria-label=${`Question ${label}${done ? ', answered' : ''}`} onClick=${() => go(i)}>${label}</button>`;
