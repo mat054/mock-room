@@ -60,6 +60,7 @@ label.btn:focus-within { outline: 3px solid #2b8ea3; outline-offset: 2px; }
 .try { display: flex; flex-wrap: wrap; align-items: center; } .try .row-link { flex: 1 1 0; min-width: 0; } .drop-ask { flex: 1 0 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem .75rem; } .drop-ask span { flex: 1 1 16rem; } .sec .drop-ask { order: 9; } .try .drop-ask { padding: 0 1.25rem .9rem; }
 .more { position: relative; flex: none; } .dots { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--soft); } .dots:hover, .dots[aria-expanded=true] { background: var(--line); color: var(--ink); } .dots svg { stroke-width: 3.6; } .try .row-link { padding-right: .6rem; } .try .more { margin-right: .5rem; }
 .menu { position: absolute; z-index: 5; top: 100%; right: 0; padding: .3rem; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); box-shadow: 0 8px 24px #17262b2e; } .menu button { min-height: 44px; padding: 0 .9rem; border: 0; border-radius: 7px; background: none; color: var(--wrong); font-weight: 600; white-space: nowrap; } .menu button:hover { background: var(--wrong-bg); }
+.swipe, .swipe-row { display: contents; } .swipe-del { display: none; }
 .sec .more { order: 8; margin-inline: -.6rem; } main:has(.sec .more) .sec:not(:has(.more)) { padding-right: calc(2.5rem + 34.4px - .6rem); }
 .test-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; } .test-row > .grow { flex-basis: 14rem; } .test-row code { font-size: .8125rem; color: var(--soft); overflow-wrap: anywhere; } .invite { align-items: end; } .invite .field { flex: 1 1 16rem; } .invite .field:has(select) { flex: 0 1 12rem; } select.role { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); }
 fieldset.who { border: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-top: .4rem; } .who legend { float: left; font-size: .9375rem; color: var(--soft); padding: 0; margin-right: .2rem; } .pick { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding: .1rem .75rem; border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; } .pick.on { background: var(--tint); border-color: var(--teal); } .pick input { accent-color: var(--teal); }
@@ -153,4 +154,14 @@ details summary { cursor: pointer; color: var(--teal); font-weight: 600; } .pass
   .mod-head { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto; gap: .5rem; } .field.short { width: auto; } .block-head .icon-btn { width: 34px; height: 34px; }
 }
 @media (max-width: 360px) { .sec:has(.more) { flex-wrap: wrap; } .sec:has(.more) .grow, .group li .row-link .grow { flex: 1 0 100%; } .sec .result { margin-right: auto; text-align: left; justify-items: start; } .group li .row-link { flex-wrap: wrap; } }
+/* Celular: arrastar a linha para o lado mostra Remover, no lugar dos três pontinhos. É rolagem nativa com encaixe. */
+@media (max-width: 560px) and (pointer: coarse) {
+  .sections, .groups > .group { overflow: hidden; } .more { display: none; }
+  .swipe { flex: 1 0 100%; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; } .swipe::-webkit-scrollbar { display: none; }
+  .swipe-row { flex: 0 0 100%; min-width: 0; display: flex; align-items: center; gap: .75rem; scroll-snap-align: start; }
+  .swipe-del { flex: none; width: 5.75rem; padding: 0; display: grid; place-content: center; justify-items: center; gap: .1rem; border: 0; background: var(--wrong); color: #fff; font-size: .875rem; font-weight: 600; scroll-snap-align: end; } .swipe-del:active { background: #8c2015; } .swipe-del:focus-visible { outline-color: #fff; outline-offset: -5px; }
+  .sec:has(.swipe) { flex-wrap: wrap; gap: 0; padding: 0; } .sec .swipe-row { padding: .7rem .9rem; } .sec .drop-ask { padding: 0 .9rem .75rem; } main:has(.sec .more) .sec:not(:has(.more)) { padding-right: .9rem; } .try .row-link { padding-right: .9rem; }
+}
+@media (max-width: 360px) and (pointer: coarse) { .sec .swipe-row:has(.result) { flex-wrap: wrap; } .sec .swipe-row:not(:has(.result)) .grow { flex: 1 1 0; } }
+@media (prefers-reduced-motion: no-preference) { .swipe { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

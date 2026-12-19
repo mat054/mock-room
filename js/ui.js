@@ -24,7 +24,7 @@ const PATHS = {
   play: 'M8 5.5v13l11-6.5z', check: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   mic: 'M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3zM6 11.5a6 6 0 0 0 12 0M12 17.5V21',
   sound: 'M4 10v4h3.5L12 18V6L7.5 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11', back: 'M15 5l-7 7 7 7', plus: 'M12 5v14M5 12h14',
-  up: 'M6 14.5l6-6 6 6', down: 'M6 9.5l6 6 6-6', more: 'M12 5.5h.01M12 12h.01M12 18.5h.01',
+  up: 'M6 14.5l6-6 6 6', down: 'M6 9.5l6 6 6-6', more: 'M12 5.5h.01M12 12h.01M12 18.5h.01', trash: 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5',
 };
 export const Icon = ({ n, size = 20 }) => html`<svg class="icon" width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true"
   fill=${n === 'play' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width=${n === 'play' ? 0 : 2} stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[n]} /></svg>`;

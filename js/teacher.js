@@ -1,4 +1,4 @@
-import { html, useState, useLayoutEffect, useRef, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
+import { html, useState, useEffect, useLayoutEffect, useRef, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { tally } from './score.js';
 
@@ -9,10 +9,22 @@ export function Teacher({ me, Home, tab }) {
 }
 
 // Só o administrador vê. O banco também recusa a remoção por qualquer outra pessoa (supabase/setup.sql).
-export function RemoveAttempt({ a, label, onDone }) {
+// No computador, três pontinhos. No celular, a linha rola para o lado e mostra o botão (".swipe" no style.css); children é a linha.
+export function RemoveAttempt({ a, label, onDone, children }) {
   const [view, setView] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''); // view: '' | 'menu' | 'ask'
-  const box = useRef(), first = useRef(), asked = useRef(0);
-  const close = () => { setView(''); setErr(''); box.current.firstElementChild.focus(); };
+  const box = useRef(), first = useRef(), swipe = useRef(), del = useRef();
+  const close = () => { setView(''); setErr(''); del.current.focus({ preventScroll: true }); box.current.firstElementChild.focus(); }; // só um dos dois está na tela
+  const ask = () => {
+    const stop = e => { e.preventDefault(); e.stopPropagation(); }; // o segundo toque de um toque duplo não pode apagar nem abrir outra linha
+    document.addEventListener('click', stop, true); setTimeout(() => document.removeEventListener('click', stop, true), 600);
+    swipe.current.scrollLeft = 0; setView('ask');
+  };
+  useEffect(() => { // tocar fora, ou arrastar outra linha, fecha esta
+    const out = e => { if (swipe.current.scrollLeft && !swipe.current.contains(e.target)) swipe.current.scrollLeft = 0; };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  }, []);
+  const tap = e => { if (swipe.current.scrollLeft > 8) { e.preventDefault(); e.stopPropagation(); swipe.current.scrollLeft = 0; } }; // linha aberta: o toque só fecha
   useLayoutEffect(() => {
     if (view) first.current.focus();
     if (view !== 'menu') return;
@@ -21,10 +33,10 @@ export function RemoveAttempt({ a, label, onDone }) {
     return () => document.removeEventListener('pointerdown', out);
   }, [view]);
   const remove = async () => {
-    if (Date.now() - asked.current < 600) return; // o botão aparece sob o mouse: um clique duplo no menu não pode apagar
     setBusy(true); setErr(''); try { await db.removeAttempt(a); onDone(); } catch (x) { console.error(x); setErr('Não consegui remover. Confira a internet e tente de novo.'); setBusy(false); } };
-  return html`<div class="more" ref=${box} onKeyDown=${e => e.key === 'Escape' && view && close()}><button class="dots" aria-label=${`Mais opções: ${label}`} title="Mais opções" aria-expanded=${view === 'menu'} disabled=${busy} onClick=${() => view ? close() : setView('menu')}><${Icon} n="more" /></button>
-      ${view === 'menu' && html`<div class="menu"><button ref=${first} onClick=${() => { asked.current = Date.now(); setView('ask'); }}>Remover tentativa</button></div>`}</div>
+  return html`<div class="swipe" ref=${swipe}><div class="swipe-row" onClickCapture=${tap}>${children}</div><button class="swipe-del" ref=${del} aria-label=${`Remover tentativa: ${label}`} disabled=${busy} onClick=${ask}><${Icon} n="trash" /><span>Remover</span></button></div>
+    <div class="more" ref=${box} onKeyDown=${e => e.key === 'Escape' && view && close()}><button class="dots" aria-label=${`Mais opções: ${label}`} title="Mais opções" aria-expanded=${view === 'menu'} disabled=${busy} onClick=${() => view ? close() : setView('menu')}><${Icon} n="more" /></button>
+      ${view === 'menu' && html`<div class="menu"><button ref=${first} onClick=${ask}>Remover tentativa</button></div>`}</div>
     ${view === 'ask' && html`<div class="drop-ask"><span role="status">${err || 'Apaga as respostas, as gravações e a correção desta tentativa. Não dá para desfazer.'}</span>
       <button class="btn" ref=${first} disabled=${busy} onClick=${close}>Cancelar</button><button class="btn danger" disabled=${busy} onClick=${remove}>Remover tentativa</button></div>`}`;
 }
@@ -52,11 +64,10 @@ function Grading({ me }) {
       .map(([tid, rows]) => ({ id: tid, title: rows[0].test.title, rows: rows.sort((x, y) => ORDER.indexOf(x.a.section) - ORDER.indexOf(y.a.section) || (x.a.submitted_at < y.a.submitted_at ? 1 : -1)) }))
       .sort((x, y) => x.title.localeCompare(y.title, 'pt-BR', { numeric: true })) }));
   }, []);
-  const row = r => html`<li key=${r.a.id} class="try">
-    <a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${SECTIONS[r.a.section].name}</b><span class="muted">${when(r.a.submitted_at)}</span></span>
+  const row = r => { const line = html`<a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${SECTIONS[r.a.section].name}</b><span class="muted">${when(r.a.submitted_at)}</span></span>
       <span class="num">${r.t.total ? `${r.t.right}/${r.t.graded || r.t.total}` : r.t.openAvg == null ? '' : `${r.t.openAvg.toFixed(1)}/5`}</span>
-      <span class=${'tag ' + (r.fb?.released ? 'ok' : 'todo')}>${r.fb?.released ? 'Liberada' : r.fb ? 'Em andamento' : 'Para corrigir'}</span></a>
-    ${me.role === 'admin' && html`<${RemoveAttempt} a=${r.a} label=${`${r.name}, ${r.test.title}, ${SECTIONS[r.a.section].name}`} onDone=${s.reload} />`}</li>`;
+      <span class=${'tag ' + (r.fb?.released ? 'ok' : 'todo')}>${r.fb?.released ? 'Liberada' : r.fb ? 'Em andamento' : 'Para corrigir'}</span></a>`;
+    return html`<li key=${r.a.id} class="try">${me.role === 'admin' ? html`<${RemoveAttempt} a=${r.a} label=${`${r.name}, ${r.test.title}, ${SECTIONS[r.a.section].name}`} onDone=${s.reload}>${line}<//>` : line}</li>`; };
   return html`<h1>Correções</h1><${Wait} s=${s}>${people => !people.length ? html`<p class="empty">Nada para corrigir. As seções entregues pelos alunos aparecem aqui.</p>` : html`<div class="groups">${people.map(p => html`
     <${Group} key=${p.id} id=${p.id} name=${p.name} count=${plural(p.tests.length, 'teste', 'testes')} rows=${p.rows}>${p.tests.map(t => html`
       <${Group} key=${t.id} id=${p.id + t.id} name=${t.title} count=${plural(new Set(t.rows.map(r => r.a.section)).size, 'seção', 'seções')} rows=${t.rows}><ul>${t.rows.map(row)}</ul><//>`)}<//>`)}</div>`}<//>`;
