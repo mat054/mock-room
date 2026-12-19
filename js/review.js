@@ -99,10 +99,17 @@ function Item({ u, c }) {
     <${Score} u=${u} c=${c} /><${Comment} id=${u.id} c=${c} /></div>`;
   const ok = check(u, c.answers, c.key, c.data.marks);
   return html`<div class="item"><div class="item-q"><b>${u.n}</b><div>${item.q ? html`<${Rich} text=${item.q} />` : item.audio ? media(c, item.audio) : html`<p>${item.a}</p>`}</div><${Stamp} ok=${ok} /></div>
-    ${u.kind === 'mc' ? html`<ol class="answers">${item.options.map((o, i) => (i === a || i === k || c.teacher || k == null) && html`<li class=${(i === k ? 'key ' : '') + (i === a ? 'mine' : '')}>
-        <b>${'ABCD'[i]}</b><span>${o}</span>${i === a && html`<em>${c.teacher ? 'aluno' : 'sua resposta'}</em>`}${i === k && html`<em>gabarito</em>`}</li>`)}</ol>${a == null && html`<p class="muted">Sem resposta</p>`}`
-      : html`<p class="built">${fill(item.template, (a || []).map(i => i == null ? null : item.words[i]))}</p>${ok === false && k && html`<p class="built key"><span class="sr">Resposta certa: </span>${fill(item.template, k)}</p>`}`}
+    ${u.kind === 'mc' ? html`<${Options} list=${item.options} a=${a} k=${k} teacher=${c.teacher} />`
+      : html`<p class="built">${fill(item.template, (a || []).map(i => i == null ? null : item.words[i]))}</p>${ok === false && k && html`<p class="built key"><span class="sr">Resposta certa: </span>${fill(item.template, k)}</p>`}
+        <details><summary>Ver todos os blocos</summary><p class="bits">${item.words.map(w => html`<span>${w}</span>`)}</p></details>`}
     ${c.teacher && html`<${Judge} u=${u} c=${c} />`}<${Comment} id=${u.id} c=${c} /></div>`;
+}
+// O aluno vê a resposta dele e a certa, e abre as outras opções se quiser. O professor já vê todas.
+function Options({ list, a, k, teacher }) {
+  const [all, setAll] = useState(false), full = teacher || k == null;
+  return html`${!full && html`<button class="link reveal" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? 'Esconder as outras opções' : 'Ver todas as opções'}</button>`}
+    <ol class="answers">${list.map((o, i) => (full || all || i === a || i === k) && html`<li key=${i} class=${(i === k ? 'key ' : '') + (i === a ? 'mine' : '')}>
+      <b>${'ABCD'[i]}</b><span>${o}</span>${i === a && html`<em>${teacher ? 'aluno' : 'sua resposta'}</em>`}${i === k && html`<em>gabarito</em>`}</li>`)}</ol>${a == null && html`<p class="muted">Sem resposta</p>`}`;
 }
 const fill = (tpl, w) => { let i = -1; return tpl.replace(/_/g, () => w[++i] || '____').replace(/ ([.?!,])/g, '$1'); };
 
