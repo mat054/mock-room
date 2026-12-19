@@ -1,4 +1,4 @@
-import { html, useState, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
+import { html, useState, useLayoutEffect, useRef, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { tally } from './score.js';
 
@@ -10,11 +10,23 @@ export function Teacher({ me, Home, tab }) {
 
 // Só o administrador vê. O banco também recusa a remoção por qualquer outra pessoa (supabase/setup.sql).
 export function RemoveAttempt({ a, label, onDone }) {
-  const [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const remove = async () => { setBusy(true); setErr(''); try { await db.removeAttempt(a); onDone(); } catch (x) { console.error(x); setErr('Não consegui remover. Confira a internet e tente de novo.'); setBusy(false); } };
-  if (!ask) return html`<button class="link drop" aria-label=${`Remover tentativa: ${label}`} onClick=${() => setAsk(true)}>Remover</button>`;
-  return html`<div class="drop-ask"><span role="status">${err || 'Apaga as respostas, as gravações e a correção desta tentativa. Não dá para desfazer.'}</span>
-    <button class="btn" disabled=${busy} onClick=${() => { setAsk(false); setErr(''); }}>Cancelar</button><button class="btn danger" disabled=${busy} onClick=${remove}>Remover tentativa</button></div>`;
+  const [view, setView] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(''); // view: '' | 'menu' | 'ask'
+  const box = useRef(), first = useRef(), asked = useRef(0);
+  const close = () => { setView(''); setErr(''); box.current.firstElementChild.focus(); };
+  useLayoutEffect(() => {
+    if (view) first.current.focus();
+    if (view !== 'menu') return;
+    const out = e => { if (!box.current.contains(e.target)) setView(''); };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  }, [view]);
+  const remove = async () => {
+    if (Date.now() - asked.current < 600) return; // o botão aparece sob o mouse: um clique duplo no menu não pode apagar
+    setBusy(true); setErr(''); try { await db.removeAttempt(a); onDone(); } catch (x) { console.error(x); setErr('Não consegui remover. Confira a internet e tente de novo.'); setBusy(false); } };
+  return html`<div class="more" ref=${box} onKeyDown=${e => e.key === 'Escape' && view && close()}><button class="dots" aria-label=${`Mais opções: ${label}`} title="Mais opções" aria-expanded=${view === 'menu'} disabled=${busy} onClick=${() => view ? close() : setView('menu')}><${Icon} n="more" /></button>
+      ${view === 'menu' && html`<div class="menu"><button ref=${first} onClick=${() => { asked.current = Date.now(); setView('ask'); }}>Remover tentativa</button></div>`}</div>
+    ${view === 'ask' && html`<div class="drop-ask"><span role="status">${err || 'Apaga as respostas, as gravações e a correção desta tentativa. Não dá para desfazer.'}</span>
+      <button class="btn" ref=${first} disabled=${busy} onClick=${close}>Cancelar</button><button class="btn danger" disabled=${busy} onClick=${remove}>Remover tentativa</button></div>`}`;
 }
 
 const opened = new Set(); // grupos abertos: continuam abertos ao voltar de uma correção
