@@ -8,20 +8,46 @@ export function Teacher({ me, Home, tab }) {
   return html`<div class="page"><nav class="tabs" aria-label="Menu">${Object.entries(tabs).map(([k, [n]]) => html`<a href=${'#/' + k} aria-current=${k === cur ? 'page' : null}>${n}</a>`)}</nav><${View} me=${me} /></div>`;
 }
 
-function Grading() {
+// Só o administrador vê. O banco também recusa a remoção por qualquer outra pessoa (supabase/setup.sql).
+export function RemoveAttempt({ a, label, onDone }) {
+  const [ask, setAsk] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const remove = async () => { setBusy(true); setErr(''); try { await db.removeAttempt(a); onDone(); } catch (x) { console.error(x); setErr('Não consegui remover. Confira a internet e tente de novo.'); setBusy(false); } };
+  if (!ask) return html`<button class="link drop" aria-label=${`Remover tentativa: ${label}`} onClick=${() => setAsk(true)}>Remover</button>`;
+  return html`<div class="drop-ask"><span role="status">${err || 'Apaga as respostas, as gravações e a correção desta tentativa. Não dá para desfazer.'}</span>
+    <button class="btn" disabled=${busy} onClick=${() => { setAsk(false); setErr(''); }}>Cancelar</button><button class="btn danger" disabled=${busy} onClick=${remove}>Remover tentativa</button></div>`;
+}
+
+const opened = new Set(); // grupos abertos: continuam abertos ao voltar de uma correção
+const Group = ({ id, name, count, rows, children }) => {
+  const left = rows.filter(r => !r.fb?.released).length;
+  return html`<details class="group" open=${opened.has(id)} onToggle=${e => e.currentTarget.open ? opened.add(id) : opened.delete(id)}>
+    <summary><span class="grow"><b>${name}</b><span class="muted">${count}</span></span><span class=${'tag ' + (left ? 'todo' : 'ok')}>${left ? `${left} ${left > 1 ? 'pendentes' : 'pendente'}` : 'Tudo liberado'}</span></summary>${children}</details>`;
+};
+const groupBy = (rows, key) => [...rows.reduce((m, r) => m.set(key(r), [...(m.get(key(r)) || []), r]), new Map())];
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+const ORDER = Object.keys(SECTIONS);
+
+function Grading({ me }) {
   const s = useAsync(async () => {
     const [attempts, tests, students, fbs] = await Promise.all([db.attempts(), db.tests(), db.people(), db.feedbacks()]);
     const keys = Object.fromEntries(await Promise.all(tests.map(async t => [t.id, await db.keys(t.id)])));
-    return attempts.filter(a => a.status === 'submitted').map(a => {
+    const rows = attempts.filter(a => a.status === 'submitted').map(a => {
       const test = tests.find(t => t.id === a.test_id), section = test?.content.sections.find(x => x.type === a.section), fb = fbs.find(f => f.attempt_id === a.id);
       return { a, test, fb, name: students.find(p => p.id === a.student_id)?.name || 'Aluno', t: section && tally(section, a.state.answers || {}, keys[a.test_id][a.section] || {}, fb?.data) };
     }).filter(r => r.t).sort((x, y) => (!!x.fb?.released - !!y.fb?.released) || (x.a.submitted_at < y.a.submitted_at ? 1 : -1));
+    // A ordem acima decide a dos estudantes: primeiro quem tem algo pendente, depois a entrega mais recente.
+    return groupBy(rows, r => r.a.student_id).map(([id, rows]) => ({ id, rows, name: rows[0].name, tests: groupBy(rows, r => r.a.test_id)
+      .map(([tid, rows]) => ({ id: tid, title: rows[0].test.title, rows: rows.sort((x, y) => ORDER.indexOf(x.a.section) - ORDER.indexOf(y.a.section) || (x.a.submitted_at < y.a.submitted_at ? 1 : -1)) }))
+      .sort((x, y) => x.title.localeCompare(y.title, 'pt-BR', { numeric: true })) }));
   }, []);
-  return html`<h1>Correções</h1><${Wait} s=${s}>${rows => !rows.length ? html`<p class="empty">Nada para corrigir. As seções entregues pelos alunos aparecem aqui.</p>` : html`<ul class="list">${rows.map(r => html`<li>
-    <a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${r.name}</b><span class="muted">${r.test.title} · ${SECTIONS[r.a.section].name}</span></span>
+  const row = r => html`<li key=${r.a.id} class="try">
+    <a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${SECTIONS[r.a.section].name}</b><span class="muted">${when(r.a.submitted_at)}</span></span>
       <span class="num">${r.t.total ? `${r.t.right}/${r.t.graded || r.t.total}` : r.t.openAvg == null ? '' : `${r.t.openAvg.toFixed(1)}/5`}</span>
-      <span class="muted hide-s">${when(r.a.submitted_at)}</span>
-      <span class=${'tag ' + (r.fb?.released ? 'ok' : 'todo')}>${r.fb?.released ? 'Liberada' : r.fb ? 'Em andamento' : 'Para corrigir'}</span></a></li>`)}</ul>`}<//>`;
+      <span class=${'tag ' + (r.fb?.released ? 'ok' : 'todo')}>${r.fb?.released ? 'Liberada' : r.fb ? 'Em andamento' : 'Para corrigir'}</span></a>
+    ${me.role === 'admin' && html`<${RemoveAttempt} a=${r.a} label=${`${r.name}, ${r.test.title}, ${SECTIONS[r.a.section].name}`} onDone=${s.reload} />`}</li>`;
+  return html`<h1>Correções</h1><${Wait} s=${s}>${people => !people.length ? html`<p class="empty">Nada para corrigir. As seções entregues pelos alunos aparecem aqui.</p>` : html`<div class="groups">${people.map(p => html`
+    <${Group} key=${p.id} id=${p.id} name=${p.name} count=${plural(p.tests.length, 'teste', 'testes')} rows=${p.rows}>${p.tests.map(t => html`
+      <${Group} key=${t.id} id=${p.id + t.id} name=${t.title} count=${plural(new Set(t.rows.map(r => r.a.section)).size, 'seção', 'seções')} rows=${t.rows}><ul>${t.rows.map(row)}</ul><//>`)}<//>`)}</div>`}<//>`;
 }
 
 function Tests() {

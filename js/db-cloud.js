@@ -61,6 +61,12 @@ export function cloud({ url, key }) {
     saveState: (id, state) => ok(T('attempts').update({ state }).eq('id', id)),
     submit: (id, state) => ok(T('attempts').update({ state, status: 'submitted', submitted_at: new Date().toISOString() }).eq('id', id)),
 
+    async removeAttempt({ id, student_id }) {
+      const R = sb.storage.from('recordings'), dir = `${student_id}/${id}`, files = await ok(R.list(dir, { limit: 1000 }));
+      if (files.length) await ok(R.remove(files.map(f => `${dir}/${f.name}`)));
+      await ok(T('attempts').delete().eq('id', id).select('id').single());      // sem permissão nada é apagado, e o single() avisa
+    },
+
     feedbacks: () => ok(T('feedback').select('attempt_id,data,released')),
     async feedback(id) { return (await ok(T('feedback').select('data,released').eq('attempt_id', id).maybeSingle())) || { data: {}, released: false }; },
     saveFeedback: (attempt_id, data, released) => ok(T('feedback').upsert({ attempt_id, data, released, updated_at: new Date().toISOString() })),

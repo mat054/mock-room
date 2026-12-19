@@ -68,6 +68,10 @@ export function local() {
     },
     saveState: (id, state) => edit('attempts', a => { const x = a.find(x => x.id === id); if (x.status === 'in_progress') x.state = structuredClone(state); }),
     submit: (id, state) => edit('attempts', a => { Object.assign(a.find(x => x.id === id), { state: structuredClone(state), status: 'submitted', submitted_at: new Date().toISOString() }); }),
+    async removeAttempt({ id }) {
+      await tx('readwrite', s => s.delete(IDBKeyRange.bound(`blob:rec/${id}/`, `blob:rec/${id}/\uffff`)));
+      for (const [n, k] of [['feedback', 'attempt_id'], ['attempts', 'id']]) await edit(n, r => { const i = r.findIndex(x => x[k] === id); if (i >= 0) r.splice(i, 1); });
+    },
 
     feedbacks: () => table('feedback'),
     async feedback(id) { return (await table('feedback')).find(f => f.attempt_id === id) || { data: {}, released: false }; },

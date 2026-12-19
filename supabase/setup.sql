@@ -150,6 +150,8 @@ create policy "professor" on public.answer_keys for all to authenticated using (
 create policy "professor" on public.assignments for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
 create policy "professor" on public.attempts    for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
 create policy "professor" on public.feedback    for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+-- Remover uma tentativa: só o administrador (apagar o simulado inteiro continua valendo para o professor).
+create policy "só admin remove" on public.attempts as restrictive for delete to authenticated using (public.is_admin());
 
 -- Aluno: só o que é dele.
 create policy "perfil" on public.profiles for select to authenticated using (id = auth.uid() or public.is_teacher());
@@ -171,6 +173,8 @@ on conflict (id) do update set public = false;
 -- media/<id do simulado>/arquivo.mp3
 create policy "mock: professor media" on storage.objects for all to authenticated
   using (bucket_id in ('media', 'recordings') and public.is_teacher()) with check (bucket_id = 'media' and public.is_teacher());
+create policy "mock: só admin apaga gravação" on storage.objects as restrictive for delete to authenticated
+  using (bucket_id <> 'recordings' or public.is_admin());
 create policy "mock: aluno ouve" on storage.objects for select to authenticated
   using (bucket_id = 'media' and public.is_assigned((storage.foldername(name))[1]));
 -- recordings/<id do aluno>/<id da tentativa>/arquivo
