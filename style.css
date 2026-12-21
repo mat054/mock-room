@@ -230,3 +230,29 @@ details summary { cursor: pointer; color: var(--teal); font-weight: 600; } .pass
 @media (max-width: 360px) and (pointer: coarse) { .sec .swipe-row:has(.result) { flex-wrap: wrap; } .sec .swipe-row:not(:has(.result)) .grow { flex: 1 1 0; } }
 @media (prefers-reduced-motion: no-preference) { .swipe { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Telas internas no celular (prova, correção, editor) no mesmo padrão das abas */
+@media (max-width: 560px) {
+  :is(.review, .editor) > .link:first-child { min-height: 32px; font-size: .8125rem; } :is(.review, .editor) > .link:first-child .icon { width: 16px; height: 16px; }
+
+  .exam-bar { min-height: 52px; padding-inline: 1rem; background: var(--paper); color: var(--ink); border-bottom: 1px solid var(--line); } .exam-id strong { font-size: .875rem; } .exam-id span { font-size: .6875rem; color: var(--soft); }
+  .clock { font-size: 1.0625rem; color: var(--teal); padding-bottom: .3rem; } .clock i { height: 3px; background: var(--teal); } .clock::after { height: 3px; background: var(--line); } .clock.low { color: var(--amber); }
+  .exam-bar .link.light { min-height: 32px; color: var(--teal); font-size: .8125rem; }
+  .exam-main { font-size: .875rem; } .q-title { font-size: 1rem; } .exam-main .muted { font-size: .75rem; } .passage { line-height: 1.55; } .cloze { font-size: .9375rem; line-height: 2.05; }
+  .options label { padding: .5rem .75rem; border-radius: 10px; } .once { font-size: .8125rem; } .scene { font-size: .9375rem; } .stage-label { font-size: 1.0625rem; } .center-card { gap: .75rem; } .exam-main :is(h1, h2) { font-size: 1.0625rem; line-height: 1.3; } .exam-main .center-card h1 { font-size: 1.25rem; } .rules { font-size: .875rem; }
+  .compose dl { font-size: .8125rem; } .compose textarea { font-size: .875rem; } .slot, .chip { height: 36px; } .chip { font-size: .8125rem; padding-inline: .6rem; } .who:not(fieldset) { width: 26px; height: 26px; font-size: .75rem; } .talk { grid-template-columns: 26px 1fr; }
+  .exam-foot { gap: .45rem; padding: .45rem .75rem; } .exam-foot .btn { min-height: 34px; padding: .1rem .7rem; border-radius: 8px; font-size: .8125rem; } .exam-foot .foot-nav .btn { min-width: 3.9rem; } .strip button { min-width: 30px; height: 30px; padding: 0 .4rem; border-radius: 6px; font-size: .75rem; } .foot-nav .ask { font-size: .8125rem; }
+
+  .review-head { gap: .6rem 1rem; } .review-head h1 { font-size: 1.25rem; } .review-head .muted { font-size: .75rem; } .marks { gap: 1.25rem; } .marks b { font-size: 1.375rem; } .marks small { font-size: .8125rem; } .marks span { font-size: .6875rem; }
+  .field.overall > span { font-size: .75rem; } .field.overall textarea { min-height: 4.5rem; padding: .55rem .7rem; font-size: .8125rem; }
+  .review h2 { font-size: .9375rem; } .block { padding: .8rem .9rem; border-radius: 12px; gap: .6rem; font-size: .8125rem; } .block-head h3, .block-head b { font-size: .8125rem; } .block .cloze-done { line-height: 2; } .word { padding: .05rem .25rem; }
+  .item { padding-top: .6rem; } .item-q { grid-template-columns: 1.3rem 1fr auto; } .stamp { width: 20px; height: 20px; font-size: .6875rem; } .answers li { padding: .25rem .5rem; font-size: .8125rem; } .answers em { font-size: .6875rem; }
+  .judge button { min-height: 28px; padding: .05rem .5rem; border-radius: 6px; font-size: .75rem; } .judge .icon { width: 14px; height: 14px; } .judge > span { font-size: .75rem; } .comment { padding: .55rem .75rem; font-size: .8125rem; } .comment > b { font-size: .75rem; }
+  .review .block .link { min-height: 28px; font-size: .8125rem; } .review .block .link .icon { width: 16px; height: 16px; } .review .block .muted { font-size: .75rem; }
+  .release { padding: .5rem .9rem; font-size: .75rem; } .release .btn { min-height: 32px; padding: .1rem .7rem; border-radius: 6px; font-size: .75rem; box-shadow: none; }
+
+  .editor .field > span { font-size: .75rem; } .editor .field input, .editor .field select, .editor .field textarea { min-height: 36px; padding: .3rem .6rem; font-size: .875rem; } .editor .field textarea { line-height: 1.5; } .editor .field select { padding-right: 2rem; }
+  .editor .tabs > * { font-size: .8125rem; } .block-head h3, .editor .block-head b { font-size: .875rem; } .editor .block-head .icon-btn { width: 30px; height: 30px; } .editor .block-head .icon-btn .icon { width: 16px; height: 16px; } .mod-head .icon-btn { width: 30px; height: 30px; }
+  .editor .btn, .editor .btn.small { min-height: 32px; padding: .1rem .7rem; border-radius: 6px; font-size: .75rem; box-shadow: none; } .audio-field { padding: .45rem .6rem; font-size: .8125rem; } .audio-field > span:first-child { font-size: .8125rem; } .q-list li { gap: .5rem; padding-top: .75rem; }
+}
+/* iPhone dá zoom sozinho ao tocar em campo com letra menor que 16px */
+@media (max-width: 560px) and (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
