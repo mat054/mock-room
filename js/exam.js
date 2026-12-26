@@ -1,7 +1,7 @@
 import { html, useState, useEffect, useRef, useMemo, Icon, Rich, SECTIONS, go, guard, mmss, words, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
 import { units, answered, askSeconds } from './score.js';
-import { beep, openMic, record, meter } from './audio.js';
+import { beep, openMic, record, meter, wake, rest, play, makeShelf } from './audio.js';
 
 // ───────── Páginas de um módulo ─────────
 function pagesOf(mod) {
@@ -10,6 +10,7 @@ function pagesOf(mod) {
     return block.audio ? [{ block, listen: true }, ...ask] : ask;   // o áudio do bloco toca antes das perguntas
   });
 }
+const audiosOf = mod => [...new Set(mod.blocks.flatMap(b => [b.audio, ...(b.items || []).map(i => i.audio)]).filter(Boolean))];
 const isInterview = b => /interview/i.test(b.title);      // na entrevista a gravação começa sem bipe
 const DIRECTIONS = {
   reading: ['You can use Next and Back to move between questions within this module.', 'You will not be able to return to this module once you leave it.'],
@@ -73,7 +74,21 @@ function Runner({ attempt, test }) {
   const needsTap = !touched && st.phase === 'run' && (speaking || listening);
   const last = st.p >= pages.length - 1, isLastModule = st.m >= section.modules.length - 1;
 
-  const start = () => { setTouched(true); set(s => { s.phase = 'run'; s.p = 0; s.endsAt = listening ? null : Date.now() + mod.minutes * 60000; }); scrollTo(0, 0); };
+  // As gravações do módulo são baixadas inteiras antes de liberar o Start; as dos próximos módulos vêm em seguida.
+  const shelf = useMemo(() => makeShelf(name => db.mediaUrl(test.id, name)), []);
+  const sounds = useMemo(() => listening || speaking ? audiosOf(mod) : [], [mod]);
+  const [load, setLoad] = useState({}), loading = load.mod !== mod ? { n: 0 } : load, loaded = !sounds.length || !!loading.end;
+  const fetchSounds = async () => {
+    setLoad({ mod, n: 0 });
+    const failed = await shelf.fill(sounds, n => setLoad(l => l.mod === mod ? { ...l, n } : l));
+    setLoad(l => l.mod === mod ? { ...l, end: true, failed } : l);
+    if (!failed) shelf.fill(section.modules.slice(st.m + 1).flatMap(audiosOf));
+  };
+  useEffect(() => { if (sounds.length) fetchSounds(); }, [mod]);
+  useEffect(() => () => { shelf.close(); rest(); }, []);
+  const touch = () => { if (listening || speaking) wake(); setTouched(true); };
+
+  const start = () => { touch(); set(s => { s.phase = 'run'; s.p = 0; s.endsAt = listening ? null : Date.now() + mod.minutes * 60000; }); scrollTo(0, 0); };
   const move = d => { if (!gone.current) set(s => { s.p = Math.max(0, Math.min(pages.length - 1, s.p + d)); if (listening) s.endsAt = null; }); scrollTo(0, 0); };
   const next = () => last ? finish() : move(1);
 
@@ -109,10 +124,9 @@ function Runner({ attempt, test }) {
   const inModule = id => mod.blocks.some(b => b.id === id || b.items?.some(i => i.id === id));
   async function leave() {
     gone.current = true;
-    const audios = mod.blocks.flatMap(b => [b.audio, ...(b.items || []).map(i => i.audio)]);
     set(s => {
       for (const k of Object.keys(s.answers)) if (inModule(k)) delete s.answers[k];
-      for (const a of audios) delete s.plays[a];
+      for (const a of audiosOf(mod)) delete s.plays[a];
       s.phase = 'intro'; s.p = 0; s.endsAt = null;
     });
     await Promise.race([saver.flush(), new Promise(r => setTimeout(r, 3000))]);
@@ -168,12 +182,14 @@ function Runner({ attempt, test }) {
     <h1>${SECTIONS[section.type].name}: ${mod.title}</h1>
     <p class="lead">${listening ? '' : `${mod.minutes} minutes · `}${us.length} ${us.length === 1 ? 'question' : 'questions'}${listening ? ` · ${secs.join(' or ')} seconds for each` : ''}</p>
     <ul class="rules">${DIRECTIONS[speaking && mod.blocks.every(isInterview) ? 'interview' : section.type].map(d => html`<li>${d}</li>`)}</ul>
-    ${speaking ? html`<${MicCheck} mic=${mic} label=${needsTap ? 'Continue' : 'Start'} onReady=${() => needsTap ? setTouched(true) : start()} />`
-      : html`<button class="btn primary big" onClick=${needsTap ? () => setTouched(true) : start}>${needsTap ? 'Continue' : 'Start'}</button>`}
+    ${!loaded ? html`<p role="status">Loading the recordings… ${loading.n} of ${sounds.length}</p>` : loading.failed ? html`<p class="notice bad" role="alert">Some recordings did not load. Check your connection and try again.</p>
+      <button class="btn" onClick=${fetchSounds}>Try again</button>` : null}
+    ${speaking ? html`<${MicCheck} mic=${mic} off=${!loaded} label=${needsTap ? 'Continue' : 'Start'} onReady=${needsTap ? touch : start} />`
+      : html`<button class="btn primary big" disabled=${!loaded} onClick=${needsTap ? touch : start}>${needsTap ? 'Continue' : 'Start'}</button>`}
     <p class="muted">${needsTap ? (st.endsAt ? 'The clock kept running while the page was closed.' : 'Recordings that already played will not play again.') : listening ? 'The first recording starts when you press Start.' : 'The clock starts when you press Start.'}</p>
   </div>`);
 
-  if (speaking) return shell(html`<${Speak} key=${mod.id + st.p} page=${page} pages=${pages} test=${test} stream=${mic.current} rec=${rec} played=${page.item && st.plays[page.item.audio]}
+  if (speaking) return shell(html`<${Speak} key=${mod.id + st.p} page=${page} pages=${pages} shelf=${shelf} stream=${mic.current} rec=${rec} played=${page.item && st.plays[page.item.audio]}
     onPlay=${name => set(s => { s.plays[name] = 1; })}
     onBlob=${blob => upload(page.item.id, blob)} onNext=${next} />`, null, 'speaking');
 
@@ -185,7 +201,7 @@ function Runner({ attempt, test }) {
       ${last ? html`<${Finish} missing=${listening ? 0 : missing} off=${!!own && !now.free} label=${isLastModule ? 'Finish section' : 'Finish module'} onDo=${finish} />`
         : html`<button class="btn primary" disabled=${!!own && !now.free} onClick=${next}>Next</button>`}
     </div>`;
-  return shell(html`<${Page} page=${page} test=${test} st=${st} set=${set} answer=${answer} us=${us} onNext=${next} onAudio=${onAudio} open=${open} max=${test.content.settings?.maxPlays || 1} />`, foot, section.type);
+  return shell(html`<${Page} page=${page} shelf=${shelf} st=${st} set=${set} answer=${answer} us=${us} onNext=${next} onAudio=${onAudio} open=${open} max=${test.content.settings?.maxPlays || 1} />`, foot, section.type);
 }
 
 function Leave({ onStay, onLeave }) {
@@ -223,9 +239,9 @@ function Finish({ missing, label, onDo, off }) {
 }
 
 // ───────── Leitura, escuta e escrita ─────────
-function Page({ page, test, st, set, answer, us, onNext, onAudio, open, max }) {
+function Page({ page, shelf, st, set, answer, us, onNext, onAudio, open, max }) {
   const { block: b, item, listen } = page, a = st.answers;
-  const once = (name, auto) => html`<${Once} key=${name} load=${() => db.mediaUrl(test.id, name)} plays=${st.plays[name] || 0} max=${max}
+  const once = (name, auto) => html`<${Once} key=${name} load=${() => shelf.get(name)} plays=${st.plays[name] || 0} max=${max}
     onPlay=${() => set(s => { s.plays[name] = (s.plays[name] || 0) + 1; })} onEnd=${auto} onState=${onAudio} />`;
 
   if (listen) return html`<div class="listen-stage" key=${b.id}><h1>${b.title}</h1>${once(b.audio, max === 1 ? onNext : null)}
@@ -267,23 +283,24 @@ function Writer({ value = '', onChange, min, label }) {
 
 // Áudio que toca sozinho e respeita o limite de vezes, como na prova.
 function Once({ load, plays, max, onPlay, onEnd, onState }) {
-  const el = useRef(), bar = useRef(), started = useRef(false), [s, set] = useState(plays < max ? 'wait' : 'done');
-  const play = async () => {
-    set('wait');
-    try { el.current.src ||= await load(); el.current.currentTime = 0; await el.current.play(); } catch (e) { if (e.name !== 'AbortError') { console.error(e); set('blocked'); } }
+  const bar = useRef(), stop = useRef(), leave = useRef(), [s, set] = useState(plays < max ? 'wait' : 'done');
+  const run = () => {
+    let counted = false; set('wait');
+    stop.current = play(load, {
+      onStart: () => { set('on'); if (!counted) { counted = true; onPlay(); } },
+      onTime: x => { if (bar.current) bar.current.style.transform = `scaleX(${x})`; },
+      onEnd: () => { set('done'); if (onEnd) leave.current = setTimeout(onEnd, 700); },
+      onFail: () => set('blocked'),
+    });
   };
-  const leave = useRef();
-  useEffect(() => { if (plays < max) play(); return () => { clearTimeout(leave.current); el.current?.pause(); }; }, []);
+  useEffect(() => { if (plays < max) run(); return () => { clearTimeout(leave.current); stop.current?.(); }; }, []);
   useEffect(() => { onState?.(s); }, [s]);
   const left = max - plays;
-  return html`<div class=${'once ' + s}><audio ref=${el} preload="auto"
-      onPlaying=${() => { set('on'); if (!started.current) { started.current = true; onPlay(); } }}
-      onTimeUpdate=${e => { if (bar.current) bar.current.style.transform = `scaleX(${e.target.currentTime / (e.target.duration || 1)})`; }}
-      onEnded=${() => { started.current = false; set('done'); if (onEnd) leave.current = setTimeout(onEnd, 700); }}></audio>
+  return html`<div class=${'once ' + s}>
     <${Icon} n="sound" size=${26} /><div class="track"><i ref=${bar}></i></div>
-    <span role="status">${{ wait: 'Loading…', on: 'Playing', done: 'Recording finished', blocked: 'The recording did not start' }[s]}</span>
-    ${s === 'blocked' ? html`<button class="btn small" onClick=${play}>Play</button>`
-      : s === 'done' && left > 0 ? html`<button class="btn small" onClick=${play}>Play again (${left} left)</button>`
+    <span role="status">${{ wait: 'Starting…', on: 'Playing', done: 'Recording finished', blocked: 'The recording did not start' }[s]}</span>
+    ${s === 'blocked' ? html`<button class="btn small" onClick=${run}>Play</button>`
+      : s === 'done' && left > 0 ? html`<button class="btn small" onClick=${run}>Play again (${left} left)</button>`
       : s === 'done' && onEnd && plays ? html`<button class="btn small" onClick=${onEnd}>Go to questions</button>` : null}</div>`;
 }
 
@@ -370,31 +387,29 @@ function Level({ stream }) {
   return html`<div class="level" ref=${el} aria-hidden="true"><i></i></div>`;
 }
 
-function MicCheck({ mic, label, onReady }) {
+function MicCheck({ mic, label, onReady, off }) {
   const [s, set] = useState(mic.current?.active ? 'ok' : 'ask');
   const ask = async () => { set('wait'); try { mic.current = await openMic(); set('ok'); } catch (e) { console.error(e); set('denied'); } };
   if (s === 'ok') return html`<div class="mic-check"><p><${Icon} n="mic" /> Say something. The bar should move.</p><${Level} stream=${mic.current} />
-    <button class="btn primary big" onClick=${onReady}>${label}</button></div>`;
+    <button class="btn primary big" disabled=${off} onClick=${onReady}>${label}</button></div>`;
   return html`<div class="mic-check">${s === 'denied' && html`<p class="notice bad">The microphone is blocked. Allow it in the browser’s address bar, then try again.</p>`}
     ${s === 'wait' && html`<p role="status">Allow the microphone when the browser asks.</p>`}
     <button class="btn primary big" disabled=${s === 'wait'} onClick=${ask}><${Icon} n="mic" /> ${s === 'denied' ? 'Try again' : 'Turn on microphone'}</button></div>`;
 }
 
-function Speak({ page, pages, test, stream, rec, played, onPlay, onBlob, onNext }) {
+function Speak({ page, pages, shelf, stream, rec, played, onPlay, onBlob, onNext }) {
   const { block, item, listen } = page, [stage, setStage] = useState('listen'), [left, setLeft] = useState(item?.seconds || 0);
   const stopRef = useRef(() => {}), replay = useRef(() => {});
   const asks = pages.filter(p => p.item && p.block === block), n = asks.indexOf(page) + 1;
 
   useEffect(() => {
-    let alive = true, timer, recorder; const audio = new Audio(); let resolveDone;
+    let alive = true, timer, recorder, resolveDone, hush;
     const playPrompt = async () => {
       setStage('listen');
       const name = item ? item.audio : block.audio;
       try {
         if (name && !played) {                        // a frase ou pergunta toca uma vez só, mesmo se a página for recarregada
-          audio.src ||= await db.mediaUrl(test.id, name);
-          if (!alive) return;
-          await new Promise((ok, no) => { audio.onended = ok; audio.onerror = () => no(new Error('audio')); audio.onplaying = () => item && onPlay(name); audio.play().catch(no); });
+          await new Promise((ok, no) => { hush = play(() => shelf.get(name), { onStart: () => item && onPlay(name), onEnd: ok, onFail: () => no(new Error('audio')) }); });
         }
       } catch (e) { if (alive) { console.error(e); setStage('blocked'); } return; }
       if (!alive) return;
@@ -415,7 +430,7 @@ function Speak({ page, pages, test, stream, rec, played, onPlay, onBlob, onNext 
     };
     stopRef.current = () => stop(true); replay.current = playPrompt;
     playPrompt();
-    return () => { alive = false; clearTimeout(timer); clearInterval(timer); audio.pause(); stop(false); };
+    return () => { alive = false; clearTimeout(timer); clearInterval(timer); hush?.(); stop(false); };
   }, []);
 
   return html`<div class=${'speak-stage ' + stage}>

@@ -32,3 +32,71 @@ export function meter(stream, onLevel) {
   loop();
   return () => { cancelAnimationFrame(id); src.disconnect(); };
 }
+
+// ───────── Áudios da prova ─────────
+// Um tocador só para a prova inteira: o clique em Start libera o som dele para todas as gravações seguintes.
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let el, hum, awakeAt = 0, current;
+
+// Acorda a saída de som (fones Bluetooth engolem o começo da fala) e a mantém acordada com um tom que não se ouve.
+export function wake() {
+  const c = audioCtx();
+  if (hum) return;
+  const o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = 30; g.gain.value = 0.002; o.connect(g).connect(c.destination); o.start(); hum = o;
+  awakeAt = Date.now() + 1500;
+  el ||= new Audio(); el.src = SILENCE; el.play().catch(() => { });
+}
+export function rest() { hum?.stop(); hum = null; }
+
+// Toca desde o começo, só depois de o arquivo estar inteiro e a saída acordada. Devolve a função que para.
+export function play(load, { onStart, onTime, onEnd, onFail }) {
+  let live = true;
+  const stop = () => { if (!live) return; live = false; if (current === me) { current = null; el?.pause(); } };
+  const fail = e => { if (!live) return; stop(); console.error(e); onFail(); };
+  const me = { fail };
+  current?.fail(new Error('another recording started'));
+  current = me;
+  (async () => {
+    const url = await load();
+    await sleep(Math.max(0, awakeAt - Date.now()));
+    if (!live) return;
+    el ||= new Audio();
+    el.onplaying = () => live && onStart?.();
+    el.ontimeupdate = () => live && onTime?.(el.currentTime / (el.duration || 1));
+    el.onended = () => { if (live) { stop(); onEnd(); } };
+    el.onerror = () => fail(el.error);
+    el.src = url; await el.play();
+  })().catch(fail);
+  return stop;
+}
+
+// Baixa as gravações inteiras para a memória, quatro por vez. O que já chegou não é baixado de novo.
+export function makeShelf(urlOf) {
+  const got = new Map(), inFlight = new Map();
+  let closed = false;
+  const fetchOne = async name => {
+    for (let n = 1; ; n++) {
+      try {
+        const r = await fetch(await urlOf(name), { signal: AbortSignal.timeout(90000) });
+        if (!r.ok) throw new Error(`${name}: ${r.status}`);
+        const url = URL.createObjectURL(await r.blob());
+        if (closed) URL.revokeObjectURL(url); else got.set(name, url);
+        return url;
+      } catch (e) { if (n === 3 || closed) throw e; await sleep(n * 1000); }
+    }
+  };
+  const get = async name => got.get(name) || (inFlight.has(name) || inFlight.set(name, fetchOne(name).finally(() => inFlight.delete(name))), inFlight.get(name));
+  return {
+    get,
+    async fill(names, onCount) {
+      const queue = [...names]; let n = 0, failed = 0;
+      await Promise.all(Array.from({ length: 4 }, async () => {
+        while (queue.length && !closed) { try { await get(queue.shift()); onCount?.(++n); } catch (e) { console.error(e); failed++; } }
+      }));
+      return failed;
+    },
+    close() { closed = true; got.forEach(u => URL.revokeObjectURL(u)); got.clear(); },
+  };
+}
