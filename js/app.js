@@ -1,29 +1,31 @@
 import { html, render, useState, useEffect, Icon, SECTIONS, ROLES, go, guard, when, day, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
-import { tally, units, answered, isOpen } from './score.js';
+import { tally, units, answered, isOpen, isDrill } from './score.js';
 import { Exam, freshState } from './exam.js';
 import { Review } from './review.js';
 import { Teacher, RemoveAttempt, tabsFor, Menu } from './teacher.js';
 import { Editor } from './editor.js';
+import { Train } from './drill.js';
 
 const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
 
 function App() {
-  const [r, setR] = useState(route), [me, setMe] = useState(undefined), [fail, setFail] = useState(null);
+  const [r, setR] = useState(route), [me, setMe] = useState(undefined), [fail, setFail] = useState(null), [tab, setTab] = useState(null);
   const load = () => { setFail(null); db.me().then(setMe, setFail); };
   useEffect(() => { const f = () => { if (guard.leave?.()) return; setR(route()); scrollTo(0, 0); }; addEventListener('hashchange', f); load(); return () => removeEventListener('hashchange', f); }, []);
   if (fail) return html`<main class="gate"><div class="notice bad"><p>Não consegui falar com o servidor. Se o site ficou mais de uma semana parado, o projeto no Supabase pode estar pausado.</p><button class="btn" onClick=${load}>Tentar de novo</button></div></main>`;
   if (me === undefined) return null;
   if (!me) return r[0] === 'convite' ? html`<${Join} code=${r[1]} onIn=${() => { go('/'); load(); }} />` : html`<${Login} onIn=${load} />`;
   if (r[0] === 'prova' && me.role !== 'teacher') return html`<${Exam} id=${r[1]} key=${r[1]} />`;
+  if (r[0] === 'treino') return html`<${Train} me=${me} modId=${r[1]} itemId=${r[2]} key="treino" />`;
   const out = async () => { await db.signOut(); go('/'); setMe(null); };
-  const T = me.role !== 'student', tabs = T && tabsFor(me), here = { simulado: 'simulados', corrigir: 'correcoes', resultado: 'provas' }[r[0]] || r[0];
-  const cur = tabs && (tabs[here] ? here : !r[0] ? Object.keys(tabs)[0] : null);
+  const T = me.role !== 'student', tabs = tabsFor(me), here = { simulado: 'simulados', corrigir: 'correcoes', resultado: tab || 'provas' }[r[0]] || r[0];
+  const cur = tabs[here] ? here : !r[0] ? Object.keys(tabs)[0] : null;
   return html`<header class="top"><a class="brand" href="#/"><${Mark} /><span>Mock Room</span></a>
-    ${tabs ? html`<nav class="nav" aria-label="Menu">${Object.entries(tabs).map(([k, [n]]) => html`<a href=${'#/' + k} aria-current=${k === cur ? 'page' : null}>${n}</a>`)}</nav>` : html`<span class="nav-space"></span>`}
+    <nav class="nav" aria-label="Menu">${Object.entries(tabs).map(([k, [n]]) => html`<a href=${'#/' + k} aria-current=${k === cur ? 'page' : null}>${n}</a>`)}</nav>
     <div class="user"><${Menu} label="Conta" aria=${`Conta de ${me.name}`} icon="user" cls="avatar-ic avatar-btn" head=${me.name} items=${[{ label: 'Sair', onClick: out }]} /><span class="avatar-ic" aria-hidden="true"><${Icon} n="user" size=${16} /></span><span class="u-name">${me.name}</span><span class="sep" aria-hidden="true">•</span><button class="link" onClick=${out}>Sair</button></div></header>
     <main>${T && r[0] === 'corrigir' ? html`<${Review} id=${r[1]} teacher=${true} key=${r[1]} />` : T && r[0] === 'simulado' ? html`<${Editor} id=${r[1]} key="editor" />` 
-      : r[0] === 'resultado' ? html`<${Review} id=${r[1]} key=${r[1]} />` : T ? html`<${Teacher} me=${me} Home=${Home} tab=${r[0]} key=${r[0]} />` : html`<div class="page"><${Home} me=${me} /></div>`}</main>`;
+      : r[0] === 'resultado' ? html`<${Review} id=${r[1]} onTab=${setTab} key=${r[1]} />` : html`<${Teacher} me=${me} Home=${Home} tab=${r[0]} sub=${r.slice(1)} key=${r[0]} />`}</main>`;
 }
 const Mark = () => html`<svg class="mark" width="22" height="21" viewBox="0 0 30 29" aria-hidden="true"><path d="M2.1 10.7V24.1M9.3 23.6V2.9L14.1 7.9M15.2 14.6L27.7 2.3V26.4H26.1L16.8 17.6" fill="none" stroke="var(--teal)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
 
@@ -62,7 +64,7 @@ function Join({ code, onIn }) {
 
 function Home({ me }) {
   const s = useAsync(async () => {
-    const [tests, attempts, fbs] = await Promise.all([db.tests(), db.attempts(), db.feedbacks()]);
+    const [all, attempts, fbs] = await Promise.all([db.tests(), db.attempts(), db.feedbacks()]), tests = all.filter(t => !isDrill(t));
     const keys = Object.fromEntries(await Promise.all(tests.map(async t => [t.id, await db.keys(t.id)])));
     return { tests, attempts: attempts.filter(a => a.student_id === me.id), fbs, keys };
   }, []);

@@ -387,7 +387,7 @@ function Level({ stream }) {
   return html`<div class="level" ref=${el} aria-hidden="true"><i></i></div>`;
 }
 
-function MicCheck({ mic, label, onReady, off }) {
+export function MicCheck({ mic, label, onReady, off }) {
   const [s, set] = useState(mic.current?.active ? 'ok' : 'ask');
   const ask = async () => { set('wait'); try { mic.current = await openMic(); set('ok'); } catch (e) { console.error(e); set('denied'); } };
   if (s === 'ok') return html`<div class="mic-check"><p><${Icon} n="mic" /> Say something. The bar should move.</p><${Level} stream=${mic.current} />
@@ -397,7 +397,7 @@ function MicCheck({ mic, label, onReady, off }) {
     <button class="btn primary big" disabled=${s === 'wait'} onClick=${ask}><${Icon} n="mic" /> ${s === 'denied' ? 'Try again' : 'Turn on microphone'}</button></div>`;
 }
 
-function Speak({ page, pages, shelf, stream, rec, played, onPlay, onBlob, onNext }) {
+export function Speak({ page, pages, shelf, stream, rec, played, onPlay, onBlob, onNext }) {
   const { block, item, listen } = page, [stage, setStage] = useState('listen'), [left, setLeft] = useState(item?.seconds || 0);
   const stopRef = useRef(() => {}), replay = useRef(() => {});
   const asks = pages.filter(p => p.item && p.block === block), n = asks.indexOf(page) + 1;

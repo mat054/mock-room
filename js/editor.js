@@ -71,7 +71,7 @@ export function Editor({ id }) {
 }
 
 function Form({ id: first, init }) {
-  const D = useRef(init).current, [, bump] = useState(0), [id, setId] = useState(first), [tab, setTab] = useState('reading'), [st, setSt] = useState('');
+  const D = useRef(init).current, [, bump] = useState(0), [id, setId] = useState(first), [tab, setTab] = useState(init.sections[0].type), [st, setSt] = useState('');
   const dirty = useRef(false), idRef = useRef(first);
   const edit = fn => { fn(D); dirty.current = true; setSt(''); bump(n => n + 1); };
   const save = async () => {
@@ -90,7 +90,7 @@ function Form({ id: first, init }) {
     const name = `${uid()}-${file.name.normalize('NFD').replace(/[^\w.-]+/g, '_')}`;
     await db.putMedia(tid, name, file); return name;
   };
-  const sec = D.sections.find(x => x.type === tab), pr = problems(sec), c = { edit, upload, testId: () => idRef.current };
+  const sec = D.sections.find(x => x.type === tab), pr = problems(sec), c = { edit, upload, testId: () => idRef.current, drill: D.kind === 'exercise' };
   return html`<div class="page editor">
     <button class="link" onClick=${leave}><${Icon} n="back" size=${18} /> Simulados</button>
     <div class="head-row"><label class="field title"><span>Nome do simulado</span><input value=${D.title} onInput=${e => edit(d => { d.title = e.target.value; })} /></label>
@@ -141,7 +141,7 @@ function BlockForm({ b, sec, c }) {
       <${In} label="Resposta certa, com cada bloco entre colchetes" v=${q.raw} on=${set('raw', q)} ph="My [friend] [Jenna] [is wondering] [when] [it] [is going] [to open]." />
       <${In} label="Blocos extras que não entram na frase, separados por /" v=${q.extra} on=${set('extra', q)} ph="she" />`, 'Frase', mkItem.sentence);
   if (b.kind === 'speak') return html`<${In} label="Título" v=${b.title} on=${set('title')} /><${In} label="Situação" v=${b.text} on=${set('text')} rows="2" /><${AudioField} o=${b} c=${c} label="Áudio de abertura" />
-    ${items(q => html`<div class="row"><${AudioField} o=${q} c=${c} /><label class="field short"><span>Segundos para falar</span><input type="number" min="3" max="180" value=${q.seconds} onInput=${e => c.edit(() => { q.seconds = Math.max(3, +e.target.value || 3); })} /></label></div>`, 'Pergunta', mkItem.speak)}`;
+    ${items(q => html`${c.drill && html`<${In} label="Pergunta (o aluno só lê depois de responder)" v=${q.q} on=${set('q', q)} rows="2" />`}<div class="row"><${AudioField} o=${q} c=${c} /><label class="field short"><span>Segundos para falar</span><input type="number" min="3" max="180" value=${q.seconds} onInput=${e => c.edit(() => { q.seconds = Math.max(3, +e.target.value || 3); })} /></label></div>`, 'Pergunta', mkItem.speak)}`;
   const bullets = html`<${In} label="O que o aluno deve fazer (um item por linha)" v=${b.bullets.join('\n')} on=${v => c.edit(() => { b.bullets = v.split('\n'); })} rows="3" />`;
   if (b.kind === 'email') return html`<${In} label="Situação" v=${b.text} on=${set('text')} rows="4" /><${In} label="Instrução" v=${b.task} on=${set('task')} ph="Write an email to Maria. In your email, do the following." />${bullets}
     <div class="two"><${In} label="Para" v=${b.to} on=${set('to')} /><${In} label="Assunto" v=${b.subject} on=${set('subject')} /></div>`;

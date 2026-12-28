@@ -1,14 +1,16 @@
 import { html, useState, useEffect, useRef, Icon, Rich, SECTIONS, go, when, words, useAsync, Wait, Player } from './ui.js';
 import { db } from './db.js';
-import { units, isOpen, check, tally, diff } from './score.js';
+import { units, isOpen, check, tally, diff, isDrill } from './score.js';
+import { SELF } from './drill.js';
 
 // Mesma tela para o aluno (leitura) e para o professor (correção).
-export function Review({ id, teacher }) {
+export function Review({ id, teacher, onTab }) {
   const s = useAsync(async () => {
     const attempt = await db.attempt(id);
     const [test, keys, fb, people] = await Promise.all([db.test(attempt.test_id), db.keys(attempt.test_id), db.feedback(id), teacher ? db.people() : []]);
     return { attempt, test, answerKey: keys[attempt.section] || {}, fb, student: people.find(p => p.id === attempt.student_id) };
   }, [id]);
+  useEffect(() => { if (s.data && isDrill(s.data.test)) onTab?.('exercicios'); return () => onTab?.(null); }, [s.data]);
   return html`<${Wait} s=${s}>${d => html`<${Body} ...${d} teacher=${teacher} key=${id} />`}<//>`;
 }
 
@@ -17,7 +19,10 @@ const EMPTY = { marks: {}, scores: {}, comments: {}, corrected: {}, overall: '' 
 function Body({ attempt, test, answerKey, fb, student, teacher }) {
   const [data, setData] = useState({ ...EMPTY, ...fb.data }), [released, setReleased] = useState(fb.released), [status, setStatus] = useState('');
   const timer = useRef(), latest = useRef(null), chain = useRef(Promise.resolve());
-  const section = test.content.sections.find(x => x.type === attempt.section), answers = attempt.state.answers || {};
+  const drill = isDrill(test), whole = test.content.sections.find(x => x.type === attempt.section), theme = drill && whole.modules.find(m => m.blocks.some(b => b.items.some(i => i.id === attempt.state.item)));
+  // Exercício: a tentativa tem uma pergunta só, então a tela mostra só ela.
+  const nth = theme && theme.blocks.flatMap(b => b.items).findIndex(i => i.id === attempt.state.item) + 1;
+  const section = !drill ? whole : { ...whole, modules: theme ? [{ ...theme, blocks: theme.blocks.map(b => ({ ...b, items: b.items.filter(i => i.id === attempt.state.item) })).filter(b => b.items.length) }] : [] }, answers = attempt.state.answers || {};
   const persist = (d, rel) => { latest.current = null; clearTimeout(timer.current); setStatus('Salvando…');
     return chain.current = chain.current.catch(() => {}).then(() => db.saveFeedback(attempt.id, d, rel)).then(() => { setStatus('Salvo'); return true; }, e => { console.error(e); latest.current = [d, rel]; setStatus('Não salvou. Confira a internet.'); return false; }); };
   const edit = (group, id, v) => {
@@ -28,20 +33,20 @@ function Body({ attempt, test, answerKey, fb, student, teacher }) {
   const release = async v => { if (await persist(data, v)) { setReleased(v); setStatus(''); } };
 
   const show = teacher || released, view = show ? data : EMPTY, us = units(section), t = tally(section, answers, answerKey, view);
-  const ctx = { teacher, answers, key: answerKey, data: view, edit, test };
+  const ctx = { teacher, answers, key: answerKey, data: view, edit, test, nth };
   return html`<div class="page review">
-    <button class="link" onClick=${() => go(teacher ? '/correcoes' : '/')}><${Icon} n="back" size=${18} /> ${teacher ? 'Correções' : 'Meus simulados'}</button>
+    <button class="link" onClick=${() => go(teacher ? '/correcoes' + (drill ? '/exercicios' : '') : drill ? `/exercicios/${theme?.id}/${attempt.state.item}` : '/')}><${Icon} n="back" size=${18} /> ${teacher ? 'Correções' : drill ? `Pergunta ${nth}` : 'Meus simulados'}</button>
     <header class="review-head">
-      <div><h1>${SECTIONS[section.type].name}</h1><p class="muted">${test.title}${student ? ` · ${student.name}` : ''} · entregue em ${when(attempt.submitted_at)}</p></div>
+      <div><h1>${drill ? `${theme?.title}, pergunta ${nth}` : SECTIONS[section.type].name}</h1><p class="muted">${test.title}${student ? ` · ${student.name}` : ''} · entregue em ${when(attempt.submitted_at)}</p>${attempt.state.self && html`<p class="muted">Autoavaliação: <b>${SELF[attempt.state.self]}</b></p>`}</div>
       <div class="marks">
         ${t.total > 0 && html`<div><b>${t.right}<small>/${t.graded || t.total}</small></b><span>${t.graded < t.total ? `${t.total - t.graded} sem gabarito ainda` : 'acertos'}</span></div>`}
-        ${t.open > 0 && html`<div><b>${t.openAvg == null ? '–' : t.openAvg.toFixed(1)}<small>/5</small></b><span>${t.openGraded < t.open ? `${t.openGraded} de ${t.open} com nota` : 'média das notas'}</span></div>`}
+        ${t.open > 0 && html`<div><b>${t.openAvg == null ? '–' : t.openAvg.toFixed(1)}<small>/5</small></b><span>${t.openGraded < t.open ? `${t.openGraded} de ${t.open} com nota` : drill ? 'nota' : 'média das notas'}</span></div>`}
       </div>
     </header>
     ${!teacher && !released && html`<p class="notice">${t.total ? 'Esta é a correção automática pelo gabarito. ' : ''}Os comentários e as notas do professor aparecem aqui quando ele liberar a correção.</p>`}
-    ${teacher ? html`<label class="field overall"><span>Comentário geral</span><textarea rows="3" value=${data.overall} onInput=${e => edit('overall', null, e.target.value)} placeholder="O que foi bem e no que focar na próxima"></textarea></label>`
+    ${teacher && drill ? null : teacher ? html`<label class="field overall"><span>Comentário geral</span><textarea rows="3" value=${data.overall} onInput=${e => edit('overall', null, e.target.value)} placeholder="O que foi bem e no que focar na próxima"></textarea></label>`
       : view.overall && html`<section class="comment big"><b>Comentário do professor</b><${Rich} text=${view.overall} /></section>`}
-    ${section.modules.map((mod, m) => html`<section class="mod"><h2>${mod.title}</h2>${mod.blocks.map(b => html`<${Block} b=${b} us=${us.filter(u => u.m === m && u.block === b)} c=${ctx} />`)}</section>`)}
+    ${section.modules.map((mod, m) => html`<section class="mod">${!drill && html`<h2>${mod.title}</h2>`}${mod.blocks.map(b => html`<${Block} b=${b} us=${us.filter(u => u.m === m && u.block === b)} c=${ctx} />`)}</section>`)}
     ${teacher && html`<div class="release"><span role="status">${status || (released ? 'Correção liberada para o aluno' : 'Só você vê esta correção')}</span>
       ${released ? html`<button class="btn" onClick=${() => release(false)}>Voltar a esconder</button>` : html`<button class="btn primary" onClick=${() => release(true)}>Liberar correção para o aluno</button>`}</div>`}
   </div>`;
@@ -93,8 +98,8 @@ function ClozeReview({ b, us, c }) {
 function Item({ u, c }) {
   const { item, block: b } = u, a = c.answers[u.id], k = c.key[u.id];
   if (isOpen(u)) return html`<div class="item">
-    ${u.kind === 'speak' ? html`<div class="item-q"><b>${u.n}</b><div class="row">${item.audio && media(c, item.audio)}
-        ${a?.path ? html`<${Player} load=${() => db.recordingUrl(a.path)} label=${c.teacher ? 'Ouvir o aluno' : 'Ouvir minha gravação'} />` : html`<span class="muted">Sem gravação</span>`}</div></div>`
+    ${u.kind === 'speak' ? html`<div class="item-q"><b>${c.nth || u.n}</b><div>${item.q && html`<p class="q-said">${item.q}</p>`}<div class="row">${item.audio && media(c, item.audio)}
+        ${a?.path ? html`<${Player} load=${() => db.recordingUrl(a.path)} label=${c.teacher ? 'Ouvir o aluno' : 'Ouvir minha gravação'} />` : html`<span class="muted">Sem gravação</span>`}</div></div></div>`
       : html`<${Text} u=${u} a=${a || ''} c=${c} />`}
     <${Score} u=${u} c=${c} /><${Comment} id=${u.id} c=${c} /></div>`;
   const ok = check(u, c.answers, c.key, c.data.marks);

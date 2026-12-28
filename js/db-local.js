@@ -40,7 +40,7 @@ export function local() {
     async tests() {
       await seed(); const all = await table('tests'), me = await this.me();
       if (me.role === 'teacher') return all;
-      const mine = (await table('assign')).map(a => a.test_id); return all.filter(t => mine.includes(t.id));
+      const mine = (await table('assign')).map(a => a.test_id); return all.filter(t => mine.includes(t.id) || t.content.kind === 'exercise');
     },
     async test(id) { await seed(); const t = (await table('tests')).find(t => t.id === id); if (!t) throw new Error('Simulado não encontrado.'); return t; },
     async keys(id) { return (await get('key:' + id)) || {}; },

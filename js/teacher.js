@@ -1,12 +1,16 @@
 import { html, useState, useEffect, useLayoutEffect, useRef, Icon, SECTIONS, ROLES, go, when, useAsync, Wait } from './ui.js';
 import { db } from './db.js';
-import { tally } from './score.js';
+import { tally, isDrill } from './score.js';
+import { Drills, SELF } from './drill.js';
 
-export const tabsFor = me => ({ ...(me.role === 'admin' && { provas: ['Fazer provas', null] }), correcoes: ['Correções', Grading], simulados: ['Simulados', Tests], ...(me.role === 'admin' ? { pessoas: ['Pessoas', People] } : { alunos: ['Alunos', People] }) });
+const DRILLS = { exercicios: ['Exercícios', Drills] };
+export const tabsFor = me => me.role === 'student' ? { provas: ['Simulados', null], ...DRILLS }
+  : me.role === 'admin' ? { provas: ['Fazer provas', null], ...DRILLS, correcoes: ['Correções', Grading], simulados: ['Simulados', Tests], pessoas: ['Pessoas', People] }
+  : { correcoes: ['Correções', Grading], simulados: ['Simulados', Tests], ...DRILLS, alunos: ['Alunos', People] };
 
-export function Teacher({ me, Home, tab }) {
+export function Teacher({ me, Home, tab, sub }) {
   const tabs = tabsFor(me), cur = tabs[tab] ? tab : Object.keys(tabs)[0], View = tabs[cur][1] || Home;
-  return html`<div class="page"><${View} me=${me} /></div>`;
+  return html`<div class="page"><${View} me=${me} sub=${sub} /></div>`;
 }
 
 // Menu de três pontinhos com ações simples. items: [{ label, onClick, danger }]
@@ -85,26 +89,32 @@ const groupBy = (rows, key) => [...rows.reduce((m, r) => m.set(key(r), [...(m.ge
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 const ORDER = Object.keys(SECTIONS);
 
-function Grading({ me }) {
+function Grading({ me, sub }) {
+  const drill = sub[0] === 'exercicios';
   const s = useAsync(async () => {
     const [attempts, tests, students, fbs] = await Promise.all([db.attempts(), db.tests(), db.people(), db.feedbacks()]);
     const keys = Object.fromEntries(await Promise.all(tests.map(async t => [t.id, await db.keys(t.id)])));
-    const rows = attempts.filter(a => a.status === 'submitted').map(a => {
+    const build = drill => { const rows = attempts.filter(a => a.status === 'submitted' && isDrill(tests.find(t => t.id === a.test_id)) === drill).map(a => {
       const test = tests.find(t => t.id === a.test_id), section = test?.content.sections.find(x => x.type === a.section), fb = fbs.find(f => f.attempt_id === a.id);
-      return { a, test, fb, name: students.find(p => p.id === a.student_id)?.name || 'Aluno', t: section && tally(section, a.state.answers || {}, keys[a.test_id][a.section] || {}, fb?.data) };
+      const theme = drill && section?.modules.find(m => m.blocks.some(b => b.items.some(i => i.id === a.state.item))), n = theme && theme.blocks.flatMap(b => b.items).findIndex(i => i.id === a.state.item);
+      if (drill && !theme) return {};                         // a pergunta foi apagada
+      return { a, test, fb, n, group: drill ? theme : test, label: drill ? `Pergunta ${n + 1}` : SECTIONS[a.section].name, order: drill ? n : ORDER.indexOf(a.section), name: students.find(p => p.id === a.student_id)?.name || 'Aluno', t: section && tally(section, a.state.answers || {}, keys[a.test_id][a.section] || {}, fb?.data) };
     }).filter(r => r.t).sort((x, y) => (!!x.fb?.released - !!y.fb?.released) || (x.a.submitted_at < y.a.submitted_at ? 1 : -1));
     // A ordem acima decide a dos estudantes: primeiro quem tem algo pendente, depois a entrega mais recente.
-    return groupBy(rows, r => r.a.student_id).map(([id, rows]) => ({ id, rows, name: rows[0].name, tests: groupBy(rows, r => r.a.test_id)
-      .map(([tid, rows]) => ({ id: tid, title: rows[0].test.title, rows: rows.sort((x, y) => ORDER.indexOf(x.a.section) - ORDER.indexOf(y.a.section) || (x.a.submitted_at < y.a.submitted_at ? 1 : -1)) }))
-      .sort((x, y) => x.title.localeCompare(y.title, 'pt-BR', { numeric: true })) }));
+    return groupBy(rows, r => r.a.student_id).map(([id, rows]) => ({ id, rows, name: rows[0].name, tests: groupBy(rows, r => r.group.id)
+      .map(([tid, rows]) => ({ id: tid, title: rows[0].group.title, rows: rows.sort((x, y) => x.order - y.order || (x.a.submitted_at < y.a.submitted_at ? 1 : -1)) }))
+      .sort((x, y) => x.title.localeCompare(y.title, 'pt-BR', { numeric: true })) })); };
+    const lists = [build(false), build(true)];
+    return { lists, left: lists.map(l => l.reduce((n, p) => n + p.rows.filter(r => !r.fb?.released).length, 0)) };
   }, []);
-  const row = r => { const line = html`<a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${SECTIONS[r.a.section].name}</b><span class="muted">${when(r.a.submitted_at)}</span></span>
+  const row = r => { const line = html`<a class="row-link" href=${'#/corrigir/' + r.a.id}><span class="grow"><b>${r.label}</b><span class="muted">${when(r.a.submitted_at)}${r.a.state.self ? ` • Autoavaliação: ${SELF[r.a.state.self].toLowerCase()}` : ''}</span></span>
       ${r.t.total ? html`<span class="score"><span class="pts"><b>${r.t.right}</b> / ${r.t.graded || r.t.total}</span></span>` : r.t.openAvg != null && html`<span class="score"><span class="pts"><b>${r.t.openAvg.toFixed(1)}</b> / 5</span></span>`}
       <span class=${'tag ' + (r.fb?.released ? 'ok' : 'todo')}>${r.fb?.released ? 'Liberada' : r.fb ? 'Em andamento' : 'Para corrigir'}</span></a>`;
-    return html`<li key=${r.a.id} class="try">${me.role === 'admin' ? html`<${RemoveAttempt} a=${r.a} label=${`${r.name}, ${r.test.title}, ${SECTIONS[r.a.section].name}`} onDone=${s.reload}>${line}<//>` : line}</li>`; };
-  return html`<div class="page-head"><div><h1>Correções</h1><p class="sub">Revise as seções entregues e libere as correções<span class="hide-s"> para os alunos</span></p></div></div><${Wait} s=${s}>${people => !people.length ? html`<p class="empty">Nada para corrigir. As seções entregues pelos alunos aparecem aqui.</p>` : html`<div class="groups">${people.map(p => html`
-    <${Group} key=${p.id} id=${p.id} name=${p.name} avatar=${html`<${Avatar} name=${p.name} i=${people.indexOf(p) + 1} />`} count=${plural(p.tests.length, 'teste', 'testes')} rows=${p.rows}>${p.tests.map(t => html`
-      <${Group} key=${t.id} id=${p.id + t.id} name=${t.title} count=${plural(new Set(t.rows.map(r => r.a.section)).size, 'seção', 'seções')} rows=${t.rows}><ul>${t.rows.map(row)}</ul><//>`)}<//>`)}</div>`}<//>`;
+    return html`<li key=${r.a.id} class="try">${me.role === 'admin' ? html`<${RemoveAttempt} a=${r.a} label=${`${r.name}, ${r.group.title}, ${r.label}`} onDone=${s.reload}>${line}<//>` : line}</li>`; };
+  return html`<div class="page-head"><div><h1>Correções</h1><p class="sub">Revise o que foi entregue e libere as correções<span class="hide-s"> para os alunos</span></p></div></div><${Wait} s=${s}>${({ lists, left }) => { const people = lists[+drill]; return html`<nav class="seg" aria-label="O que corrigir">${['Simulados', 'Exercícios'].map((n, i) => html`<a href=${'#/correcoes' + (i ? '/exercicios' : '')} aria-current=${i === +drill ? 'page' : null}>${n}${left[i] > 0 && html`<span class="left-n">${left[i]}<span class="sr"> pendentes</span></span>`}</a>`)}</nav>
+    ${!people.length ? html`<p class="empty">Nada para corrigir. ${drill ? 'As respostas que os alunos enviarem' : 'As seções entregues pelos alunos'} aparecem aqui.</p>` : html`<div class="groups">${people.map(p => html`
+    <${Group} key=${drill + p.id} id=${drill + p.id} name=${p.name} avatar=${html`<${Avatar} name=${p.name} i=${people.indexOf(p) + 1} />`} count=${plural(p.tests.length, drill ? 'tema' : 'teste', drill ? 'temas' : 'testes')} rows=${p.rows}>${p.tests.map(t => html`
+      <${Group} key=${drill + t.id} id=${p.id + t.id} name=${t.title} count=${drill ? plural(t.rows.length, 'resposta', 'respostas') : plural(new Set(t.rows.map(r => r.a.section)).size, 'seção', 'seções')} rows=${t.rows}><ul>${t.rows.map(row)}</ul><//>`)}<//>`)}</div>`}`; }}<//>`;
 }
 
 function Tests() {
@@ -129,17 +139,17 @@ function Tests() {
     try { for (const p of students) if (asg.some(a => a.test_id === t && a.student_id === p.id) !== on) await db.assign(t, p.id, on); } catch (x) { setErr('Não consegui salvar. ' + x.message); }
     s.reload();
   };
-  const kind = t => { const ts = t.content.sections.map(x => x.type); return `${plural(ts.length, 'seção', 'seções')} • ${ORDER.every(k => ts.includes(k)) ? 'TOEFL Completo' : ts.map(k => SECTIONS[k].name).join(', ')}`; };
+  const kind = t => { if (isDrill(t)) { const m = t.content.sections.flatMap(s => s.modules); return `${plural(m.length, 'tema', 'temas')} • ${plural(m.reduce((n, x) => n + x.blocks.reduce((k, b) => k + b.items.length, 0), 0), 'pergunta', 'perguntas')} • Aberto para todos`; } const ts = t.content.sections.map(x => x.type); return `${plural(ts.length, 'seção', 'seções')} • ${ORDER.every(k => ts.includes(k)) ? 'TOEFL Completo' : ts.map(k => SECTIONS[k].name).join(', ')}`; };
   return html`<div class="page-head"><div><h1>Simulados</h1><p class="sub">Gerencie os simulados<span class="hide-s"> disponíveis</span> e <span class="hide-s">permissões de </span>acesso dos alunos</p></div><div class="row">
       <button class="btn primary" onClick=${() => go('/simulado/novo')}><${Icon} n="plus" size=${18} /> Novo simulado</button>
       <label class=${'btn' + (busy ? ' disabled' : '')}><${Icon} n="folder" size=${18} /> Importar pasta<input class="sr" type="file" webkitdirectory multiple disabled=${!!busy} onChange=${importFolder} /></label></div></div>
     ${busy && html`<p class="notice" role="status">${busy}</p>`}${err && html`<p class="notice bad" role="alert">${err}</p>`}
     <${Wait} s=${s}>${({ tests, students, asg }) => !tests.length ? html`<p class="empty">Nenhum simulado ainda. Crie um do zero ou importe uma pasta pronta.</p>` : html`<ul class="list card">${tests.map(t => html`<li class="test-row">
-      <div class="grow"><b class="t-title">${t.title}</b><span class="muted">${kind(t)}</span><fieldset class="who"><legend>Quem pode fazer:</legend>${students.length ? students.map(p => { const on = asg.some(a => a.test_id === t.id && a.student_id === p.id);
-        return html`<label class=${'pick' + (on ? ' on' : '')}><input type="checkbox" checked=${on} onChange=${() => toggle(t.id, p.id, !on)} /><span class="tick" aria-hidden="true">${on && html`<${Icon} n="check" size=${11} />`}</span>${p.name}</label>`; }) : html`<span class="muted">Nenhum aluno ainda. Crie o convite na aba Pessoas.</span>`}</fieldset></div>
+      <div class="grow"><b class="t-title">${t.title}</b><span class="muted">${kind(t)}</span>${!isDrill(t) && html`<fieldset class="who"><legend>Quem pode fazer:</legend>${students.length ? students.map(p => { const on = asg.some(a => a.test_id === t.id && a.student_id === p.id);
+        return html`<label class=${'pick' + (on ? ' on' : '')}><input type="checkbox" checked=${on} onChange=${() => toggle(t.id, p.id, !on)} /><span class="tick" aria-hidden="true">${on && html`<${Icon} n="check" size=${11} />`}</span>${p.name}</label>`; }) : html`<span class="muted">Nenhum aluno ainda. Crie o convite na aba Pessoas.</span>`}</fieldset>`}</div>
       <div class="row acts">${del === t.id ? html`<span>Apaga também as respostas dos alunos.</span><button class="btn" onClick=${() => setDel(null)}>Cancelar</button><button class="btn danger" onClick=${async () => { setDel(null); await db.removeTest(t.id).catch(x => setErr('Não consegui apagar. ' + x.message)); s.reload(); }}>Apagar ${t.title}</button>`
         : html`<button class="btn" onClick=${() => go('/simulado/' + t.id)}><${Icon} n="pencil" size=${17} /> Editar</button><button class="btn" onClick=${() => setDel(t.id)}><${Icon} n="trash" size=${17} /> Apagar</button>
-          ${students.length > 0 && html`<${Menu} label=${t.title} items=${[{ label: 'Liberar para todos os alunos', onClick: () => all(t.id, students, asg, true) }, { label: 'Tirar de todos os alunos', onClick: () => all(t.id, students, asg, false) }]} />`}`}</div></li>`)}</ul>`}<//>`;
+          ${students.length > 0 && !isDrill(t) && html`<${Menu} label=${t.title} items=${[{ label: 'Liberar para todos os alunos', onClick: () => all(t.id, students, asg, true) }, { label: 'Tirar de todos os alunos', onClick: () => all(t.id, students, asg, false) }]} />`}`}</div></li>`)}</ul>`}<//>`;
 }
 
 // Professor vê e convida alunos. Administrador vê todos, muda papéis e remove contas.
@@ -149,7 +159,7 @@ const Avatar = ({ name, self, i = 0 }) => { const [bg, fg] = self ? ['#e9efef', 
 
 function People({ me }) {
   const admin = me.role === 'admin';
-  const s = useAsync(async () => { const [people, invites, tests, asg] = await Promise.all([db.people(), db.invites(), db.tests(), db.assignments()]); return { people: admin ? people : people.filter(p => p.role === 'student'), invites, tests, asg }; }, []);
+  const s = useAsync(async () => { const [people, invites, all, asg] = await Promise.all([db.people(), db.invites(), db.tests(), db.assignments()]), tests = all.filter(t => !isDrill(t)); return { people: admin ? people : people.filter(p => p.role === 'student'), invites, tests, asg }; }, []);
   const [name, setName] = useState(''), [role, setRole] = useState('student'), [copied, setCopied] = useState(''), [del, setDel] = useState(null), [opt, setOpt] = useState(null), [err, setErr] = useState('');
   const link = code => `${location.origin}${location.pathname}#/convite/${code}`;
   const copy = async code => { try { await navigator.clipboard.writeText(link(code)); setCopied(code); } catch { setErr('O navegador não deixou copiar. Selecione o link e copie à mão.'); } };

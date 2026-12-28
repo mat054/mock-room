@@ -16,6 +16,7 @@ export function units(section) {
 }
 // Listening: segundos para responder cada pergunta depois do áudio. A ETS não publica o número; quem fez a prova relata 20, e 30 nas palestras.
 export const askSeconds = b => b.seconds || (/\b(talk|lecture)\b/i.test(b.title) ? 30 : 20);
+export const isDrill = t => t?.content.kind === 'exercise';     // conjunto de exercícios: aberto a todos, fora da lista de simulados
 export const isOpen = u => u.kind === 'email' || u.kind === 'discussion' || u.kind === 'speak';
 
 export function answered(u, answers) {

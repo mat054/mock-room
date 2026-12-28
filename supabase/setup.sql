@@ -70,7 +70,8 @@ $$ select exists (select 1 from public.profiles where id = auth.uid() and role i
 
 create or replace function public.is_assigned(t text) returns boolean
 language sql stable security definer set search_path = '' as
-$$ select exists (select 1 from public.assignments where test_id::text = t and student_id = auth.uid()) $$;
+$$ select exists (select 1 from public.assignments where test_id::text = t and student_id = auth.uid())
+       or exists (select 1 from public.tests where id::text = t and content ->> 'kind' = 'exercise') $$;  -- exercícios são abertos a todos
 
 create or replace function public.has_submitted(t uuid, s text) returns boolean
 language sql stable security definer set search_path = '' as
